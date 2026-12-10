@@ -25,6 +25,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var previewView: KettenPreviewView
     private lateinit var settingsScroll: View
     private lateinit var btnToggleSettings: MaterialButton
+    private lateinit var btnPlant: MaterialButton
     private lateinit var btnSpectrum: MaterialButton
     private lateinit var btnSetWallpaper: MaterialButton
 
@@ -32,6 +33,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sliderSpeed: Slider
     private lateinit var tvLightsValue: TextView
     private lateinit var sliderLights: Slider
+    private lateinit var tvComponentsValue: TextView
+    private lateinit var sliderComponents: Slider
     private lateinit var switchWind: SwitchMaterial
     private lateinit var switchLightsAnim: SwitchMaterial
     private lateinit var switchGrowth: SwitchMaterial
@@ -50,6 +53,7 @@ class MainActivity : AppCompatActivity() {
         previewView = findViewById(R.id.previewView)
         settingsScroll = findViewById(R.id.settingsScroll)
         btnToggleSettings = findViewById(R.id.btnToggleSettings)
+        btnPlant = findViewById(R.id.btnPlant)
         btnSpectrum = findViewById(R.id.btnSpectrum)
         btnSetWallpaper = findViewById(R.id.btnSetWallpaper)
 
@@ -57,6 +61,8 @@ class MainActivity : AppCompatActivity() {
         sliderSpeed = findViewById(R.id.sliderSpeed)
         tvLightsValue = findViewById(R.id.tvLightsValue)
         sliderLights = findViewById(R.id.sliderLights)
+        tvComponentsValue = findViewById(R.id.tvComponentsValue)
+        sliderComponents = findViewById(R.id.sliderComponents)
         switchWind = findViewById(R.id.switchWind)
         switchLightsAnim = findViewById(R.id.switchLightsAnim)
         switchGrowth = findViewById(R.id.switchGrowth)
@@ -108,6 +114,9 @@ class MainActivity : AppCompatActivity() {
             sliderLights.value = config.lightCount.toFloat()
             tvLightsValue.text = config.lightCount.toString()
 
+            sliderComponents.value = config.componentCount.toFloat()
+            tvComponentsValue.text = config.componentCount.toString()
+
             switchWind.isChecked = config.windEnabled
             switchLightsAnim.isChecked = config.lightsEnabled
             switchGrowth.isChecked = config.growthEnabled
@@ -115,6 +124,7 @@ class MainActivity : AppCompatActivity() {
 
             sliderTimeSim.value = config.simulatedMinutes.toFloat()
             updateTimeSimReadout()
+            updatePlantButton()
             updateSpectrumButton()
         } finally {
             bindingControls = false
@@ -125,6 +135,15 @@ class MainActivity : AppCompatActivity() {
         btnToggleSettings.setOnClickListener {
             settingsScroll.isVisible = !settingsScroll.isVisible
             updateToggleSettingsButton()
+        }
+
+        btnPlant.setOnClickListener {
+            val nextPlant = config.plantStyle.next()
+            config = config.copy(plantStyle = nextPlant)
+            WallpaperPrefs.setPlantStyle(this, nextPlant)
+            previewView.applyConfig(config)
+            previewView.triggerPulse()
+            updatePlantButton()
         }
 
         btnSpectrum.setOnClickListener {
@@ -159,6 +178,15 @@ class MainActivity : AppCompatActivity() {
             tvLightsValue.text = count.toString()
             config = config.copy(lightCount = count)
             WallpaperPrefs.setLightCount(this, count)
+            previewView.applyConfig(config)
+        }
+
+        sliderComponents.addOnChangeListener { _, value, fromUser ->
+            if (bindingControls || !fromUser) return@addOnChangeListener
+            val count = value.roundToInt().coerceIn(WallpaperPrefs.MIN_COMPONENTS, WallpaperPrefs.MAX_COMPONENTS)
+            tvComponentsValue.text = count.toString()
+            config = config.copy(componentCount = count)
+            WallpaperPrefs.setComponentCount(this, count)
             previewView.applyConfig(config)
         }
 
@@ -214,6 +242,10 @@ class MainActivity : AppCompatActivity() {
         btnToggleSettings.text = getString(
             if (settingsScroll.isVisible) R.string.settings_hide_button else R.string.settings_show_button,
         )
+    }
+
+    private fun updatePlantButton() {
+        btnPlant.text = getString(R.string.plant_button_fmt, config.plantStyle.label)
     }
 
     private fun updateSpectrumButton() {

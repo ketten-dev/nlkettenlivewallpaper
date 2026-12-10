@@ -129,6 +129,8 @@ class KettenAsciiScene {
     private var currentGrowthFactor: Float = 0.62f
     private var builtGrowthFactor: Float = -1f
     private var builtLightCount: Int = -1
+    private var builtComponentCount: Int = -1
+    private var builtPlantStyle: PlantStyle? = null
     private var growthCheckAccum: Float = 0f
 
     // External dynamic state
@@ -170,6 +172,7 @@ class KettenAsciiScene {
         TENDRIL,
         BRANCH,
         LEAF,
+        BANANA_LEAF,
         CANOPY_HANG,
         BUD,
     }
@@ -289,11 +292,41 @@ class KettenAsciiScene {
         val pin1Y: Float,
     )
 
+    private enum class PcbComponentKind {
+        SOIC_IC,
+        QFN_IC,
+        RESISTOR,
+        CAP_MLCC,
+        CAP_ELECTRO,
+        INDUCTOR,
+        DIODE,
+        LED_SMD,
+        TRANSISTOR,
+        CRYSTAL,
+        SWITCH_TACT,
+        TEST_POINT,
+        PIN_HEADER,
+        TRIM_POT,
+    }
+
+    private class PcbComponent(
+        val kind: PcbComponentKind,
+        val x: Float,
+        val y: Float,
+        val wCells: Float,
+        val hCells: Float,
+        val vertical: Boolean,
+        val side: Int,
+        val progress: Float,
+        val phase: Float,
+    )
+
     private val floraNodes = ArrayList<FloraNode>(4500)
     private val pcbTraces = ArrayList<PcbTrace>(256)
     private val pcbVias = ArrayList<PcbVia>(256)
-    private val pcbPads = ArrayList<PcbSmdPad>(96)
-    private val pcbSilks = ArrayList<PcbSilkRect>(16)
+    private val pcbPads = ArrayList<PcbSmdPad>(192)
+    private val pcbSilks = ArrayList<PcbSilkRect>(64)
+    private val pcbComponents = ArrayList<PcbComponent>(32)
     private val ambientLights = ArrayList<AmbientLight>(WallpaperPrefs.MAX_LIGHTS)
     private val groupPhases = FloatArray(768)
     private var groupCount = 1
@@ -396,7 +429,9 @@ class KettenAsciiScene {
             refreshClockText(force = true)
         }
         if (old.growthEnabled != newConfig.growthEnabled ||
-            old.lightCount != newConfig.lightCount
+            old.lightCount != newConfig.lightCount ||
+            old.componentCount != newConfig.componentCount ||
+            old.plantStyle != newConfig.plantStyle
         ) {
             growthDirty = true
         }
@@ -780,14 +815,18 @@ class KettenAsciiScene {
         // each step, so growth reads as continuous sprouting instead of periodic jumps.
         val growthChanged = builtGrowthFactor < 0f || abs(targetGrowth - builtGrowthFactor) >= 0.006f
         val lightsChanged = builtLightCount != config.lightCount
+        val componentsChanged = builtComponentCount != config.componentCount
+        val styleChanged = builtPlantStyle != config.plantStyle
 
-        if (forceRebuild || growthChanged || lightsChanged) {
-            // Animate only real growth steps of an already visible world (not first build / resize)
-            val reveal = !forceRebuild && builtGrowthFactor >= 0f && growthChanged
+        if (forceRebuild || growthChanged || lightsChanged || componentsChanged || styleChanged) {
+            // Animate only real growth steps of an already visible world (not first build / resize / style switch)
+            val reveal = !forceRebuild && builtGrowthFactor >= 0f && growthChanged && !styleChanged
             if (reveal) snapshotOccupancy()
             builtGrowthFactor = targetGrowth
             builtLightCount = config.lightCount
-            generateWorld(targetGrowth, config.lightCount)
+            builtComponentCount = config.componentCount
+            builtPlantStyle = config.plantStyle
+            generateWorld(targetGrowth, config.lightCount, config.componentCount, config.plantStyle)
             if (reveal) scheduleGrowthReveal()
         }
     }
@@ -853,12 +892,18 @@ class KettenAsciiScene {
     //     screen corners while 2nd (midground) and 3rd (far background) layers gradually fill in.
     // -------------------------------------------------------------------------
 
-    private fun generateWorld(growth: Float, lightCount: Int) {
+    private fun generateWorld(
+        growth: Float,
+        lightCount: Int,
+        componentCount: Int,
+        plantStyle: PlantStyle,
+    ) {
         floraNodes.clear()
         pcbTraces.clear()
         pcbVias.clear()
         pcbPads.clear()
         pcbSilks.clear()
+        pcbComponents.clear()
         ambientLights.clear()
         groupCount = 1
 
@@ -878,82 +923,108 @@ class KettenAsciiScene {
         val leftJoinX = cols * 0.10f
         val rightJoinX = cols * 0.90f
 
-        // --- A. LAYER 0 (3rd depth plane): Far Atmospheric Background (emerges midday -> lush evening) ---
-        if (g > 0.24f) {
-            val farG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
-            generateFarBackgroundLayer(cx, rootTopY, farG, sectionRng(101))
-        }
-
-        // --- B. LAYER 1 (2nd depth plane): Midground Stems, Corners & Deep Canopy (emerges late morning -> evening) ---
-        if (g > 0.10f) {
-            val midG = ((g - 0.10f) / 0.82f).coerceIn(0f, 1f)
-            generateMidgroundLayer(cx, bottomY, rootTopY, leftJoinX, rightJoinX, midG, sectionRng(202))
-        }
-
-        // --- C. LAYER 2 (Foreground): Mycelium Network + PCB Traces ---
-        // Morning: simple mycelium following the current base curve.
-        // Day -> Evening: expands & branches outward into bottom-left and bottom-right screen corners.
-        generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, sectionRng(303))
-
-        // --- D. LAYER 2 (Foreground): Two Slender Morning Vines -> 3D Trunks + Leaf-Node Branches ---
         val anchors = ArrayList<SproutAnchor>(24)
-        generateMainVineAndBranches(
-            p0x = leftJoinX, p0y = rootTopY,
-            p1x = 2.6f, p1y = rows * 0.60f,
-            p2x = 3.0f, p2y = rows * 0.14f,
-            p3x = cx - 2.0f,
-            side = -1, g = g, anchors = anchors, gen = sectionRng(404),
-        )
-        generateMainVineAndBranches(
-            p0x = rightJoinX, p0y = rootTopY,
-            p1x = cols - 3.6f, p1y = rows * 0.60f,
-            p2x = cols - 4.0f, p2y = rows * 0.14f,
-            p3x = cx + 2.0f,
-            side = 1, g = g, anchors = anchors, gen = sectionRng(505),
-        )
 
-        // --- E. Hanging Canopy Tendrils at Top Arch (emerge gradually after morning, stopping above logo border) ---
-        if (g > 0.22f) {
-            val hangG = ((g - 0.22f) / 0.78f).coerceIn(0f, 1f)
-            val hangPositions = when {
-                hangG > 0.60f -> floatArrayOf(0.08f, 0.17f, 0.28f, 0.39f, 0.50f, 0.61f, 0.72f, 0.83f, 0.92f)
-                hangG > 0.28f -> floatArrayOf(0.14f, 0.28f, 0.39f, 0.61f, 0.72f, 0.86f)
-                else -> floatArrayOf(0.28f, 0.72f)
+        if (plantStyle == PlantStyle.BANANA) {
+            // --- A/B. Far & Midground Banana Silhouettes ---
+            if (g > 0.24f) {
+                val farG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
+                generateBananaFarBackground(rootTopY, farG, sectionRng(1101))
             }
-            for (hp in hangPositions) {
-                val gen = sectionRng(606 + (hp * 1000f).roundToInt())
-                val hx = cols * hp
-                val inCorner = hp < 0.20f || hp > 0.80f
-                val topStartY = if (inCorner) 1.5f else if (hp in 0.32f..0.68f) 3.2f else 4.2f
-                val maxLen = if (inCorner) 9.5f else 7.5f
-                val length = (2 + (hangG * maxLen).roundToInt() + gen.nextInt(2)).coerceIn(2, 12)
-                val gid = allocGroup(gen)
-                val side = if (hp < 0.5f) -1 else 1
-                for (step in 0 until length) {
-                    val hy = topStartY + step
-                    if (isInsideLogoExclusion(hx, hy, pad = 0.5f)) break
-                    val ch = when {
-                        step == length - 1 -> '¤'
-                        step % 2 == 0 -> '|'
-                        else -> ':'
-                    }
-                    val kind = if (step == length - 1) NodeKind.BUD else NodeKind.CANOPY_HANG
-                    floraNodes.add(
-                        FloraNode(
-                            x = hx, y = hy, ch = ch, kind = kind, side = side,
-                            progress = 0.94f + (step.toFloat() / length) * 0.06f,
-                            groupId = gid,
-                            phase = gen.nextFloat() * (2f * PI.toFloat()),
-                            flex = 0.35f + (step.toFloat() / length) * 1.15f,
+            if (g > 0.12f) {
+                val midG = ((g - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                generateBananaMidground(rootTopY, leftJoinX, rightJoinX, midG, sectionRng(1202))
+            }
+
+            // --- C. LAYER 2 (Foreground): PCB Substrate + Copper-to-Root Transition ---
+            generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
+
+            // --- D. LAYER 2 (Foreground): Twin Half-Banana Trees on Left & Right Sides ---
+            generateBananaTree(
+                footX = leftJoinX, footY = rootTopY,
+                side = -1, g = g, anchors = anchors, gen = sectionRng(1404),
+            )
+            generateBananaTree(
+                footX = rightJoinX, footY = rootTopY,
+                side = 1, g = g, anchors = anchors, gen = sectionRng(1505),
+            )
+        } else {
+            // --- A. LAYER 0 (3rd depth plane): Far Atmospheric Background (emerges midday -> lush evening) ---
+            if (g > 0.24f) {
+                val farG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
+                generateFarBackgroundLayer(cx, rootTopY, farG, sectionRng(101))
+            }
+
+            // --- B. LAYER 1 (2nd depth plane): Midground Stems, Corners & Deep Canopy (emerges late morning -> evening) ---
+            if (g > 0.10f) {
+                val midG = ((g - 0.10f) / 0.82f).coerceIn(0f, 1f)
+                generateMidgroundLayer(cx, bottomY, rootTopY, leftJoinX, rightJoinX, midG, sectionRng(202))
+            }
+
+            // --- C. LAYER 2 (Foreground): Mycelium Network + PCB Traces ---
+            // Morning: simple mycelium following the current base curve.
+            // Day -> Evening: expands & branches outward into bottom-left and bottom-right screen corners.
+            generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
+
+            // --- D. LAYER 2 (Foreground): Two Slender Morning Vines -> 3D Trunks + Leaf-Node Branches ---
+            generateMainVineAndBranches(
+                p0x = leftJoinX, p0y = rootTopY,
+                p1x = 2.6f, p1y = rows * 0.60f,
+                p2x = 3.0f, p2y = rows * 0.14f,
+                p3x = cx - 2.0f,
+                side = -1, g = g, anchors = anchors, gen = sectionRng(404),
+            )
+            generateMainVineAndBranches(
+                p0x = rightJoinX, p0y = rootTopY,
+                p1x = cols - 3.6f, p1y = rows * 0.60f,
+                p2x = cols - 4.0f, p2y = rows * 0.14f,
+                p3x = cx + 2.0f,
+                side = 1, g = g, anchors = anchors, gen = sectionRng(505),
+            )
+
+            // --- E. Hanging Canopy Tendrils at Top Arch (emerge gradually after morning, stopping above logo border) ---
+            if (g > 0.22f) {
+                val hangG = ((g - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                val hangPositions = when {
+                    hangG > 0.60f -> floatArrayOf(0.08f, 0.17f, 0.28f, 0.39f, 0.50f, 0.61f, 0.72f, 0.83f, 0.92f)
+                    hangG > 0.28f -> floatArrayOf(0.14f, 0.28f, 0.39f, 0.61f, 0.72f, 0.86f)
+                    else -> floatArrayOf(0.28f, 0.72f)
+                }
+                for (hp in hangPositions) {
+                    val gen = sectionRng(606 + (hp * 1000f).roundToInt())
+                    val hx = cols * hp
+                    val inCorner = hp < 0.20f || hp > 0.80f
+                    val topStartY = if (inCorner) 1.5f else if (hp in 0.32f..0.68f) 3.2f else 4.2f
+                    val maxLen = if (inCorner) 9.5f else 7.5f
+                    val length = (2 + (hangG * maxLen).roundToInt() + gen.nextInt(2)).coerceIn(2, 12)
+                    val gid = allocGroup(gen)
+                    val side = if (hp < 0.5f) -1 else 1
+                    for (step in 0 until length) {
+                        val hy = topStartY + step
+                        if (isInsideLogoExclusion(hx, hy, pad = 0.5f)) break
+                        val ch = when {
+                            step == length - 1 -> '¤'
+                            step % 2 == 0 -> '|'
+                            else -> ':'
+                        }
+                        val kind = if (step == length - 1) NodeKind.BUD else NodeKind.CANOPY_HANG
+                        floraNodes.add(
+                            FloraNode(
+                                x = hx, y = hy, ch = ch, kind = kind, side = side,
+                                progress = 0.94f + (step.toFloat() / length) * 0.06f,
+                                groupId = gid,
+                                phase = gen.nextFloat() * (2f * PI.toFloat()),
+                                flex = 0.35f + (step.toFloat() / length) * 1.15f,
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
 
         // --- F. Ambient Warm & Spectral Bloom Lights ---
-        // Morning: distributed directly along the two slender vines.
-        // Day -> Evening: remain along trunks for warm rim-light AND spread outward with corner branches.
+        // Morning: distributed directly along the stems.
+        // Day -> Evening: remain along trunks for warm rim-light AND spread outward with corner foliage.
         generateAmbientLights(lightCount, g, anchors, sectionRng(707))
 
         // Keep the substrate band clean: no leaves/stems/buds below its top edge
@@ -1533,6 +1604,7 @@ class KettenAsciiScene {
         leftJoinX: Float,
         rightJoinX: Float,
         g: Float,
+        componentCount: Int,
         gen: Random,
     ) {
         // Aspect ratio converts horizontal cell units (u) to vertical cell units (v = u * aspect)
@@ -1733,113 +1805,21 @@ class KettenAsciiScene {
             }
         }
 
-        // 4. Dual SMD IC Footprints (SOIC / QFN Pad Clusters + 45-degree Fan-Out Vias)
-        // Positioned cleanly in the open courtyard bay between upper data bus & lower power bus!
-        if (g > 0.14f) {
-            val icG = ((g - 0.14f) / 0.86f).coerceIn(0f, 1f)
-            val pinsPerRow = if (icG < 0.45f) 4 else if (icG < 0.78f) 5 else 6
-            val pinPitch = 1.02f
-            val icCenterY = rootTopY + bandH * 0.56f
-
-            for (side in intArrayOf(-1, 1)) {
-                val icCenterX = cx + side * (cols * 0.23f)
-                val halfW = (pinsPerRow - 1) * pinPitch * 0.5f + 0.62f
-                val halfH = 1.15f
-
-                // Silkscreen body outline + Pin-1 dot
-                pcbSilks.add(
-                    PcbSilkRect(
-                        left = icCenterX - halfW,
-                        top = icCenterY - halfH,
-                        right = icCenterX + halfW,
-                        bottom = icCenterY + halfH,
-                        pin1X = icCenterX - halfW + 0.42f,
-                        pin1Y = icCenterY - halfH + 0.42f,
-                    )
-                )
-
-                for (pin in 0 until pinsPerRow) {
-                    val px = icCenterX - (pinsPerRow - 1) * pinPitch * 0.5f + pin * pinPitch
-                    val topPadY = icCenterY - halfH - 0.22f
-                    val botPadY = icCenterY + halfH + 0.22f
-
-                    pcbPads.add(
-                        PcbSmdPad(
-                            x = px, y = topPadY, wCells = 0.46f, hCells = 0.52f,
-                            side = side, progress = 0.11f,
-                        )
-                    )
-                    pcbPads.add(
-                        PcbSmdPad(
-                            x = px, y = botPadY, wCells = 0.46f, hCells = 0.52f,
-                            side = side, progress = 0.09f,
-                        )
-                    )
-
-                    // Top pin 45-degree fan-out to staggered vias (stays strictly below upper horizontal bus)
-                    val fanDir = if (pin < pinsPerRow / 2) -1 else 1
-                    val stubUp = (0.55f + (pin % 2) * 0.42f) * aspect
-                    val diagU = 0.85f + icG * 0.75f
-                    val viaX = (px + fanDir * diagU).coerceIn(leftJoinX + 1.8f, rightJoinX - 1.8f)
-                    val viaY = (topPadY - stubUp - diagU * aspect).coerceAtLeast(upperShelfBaseY + 2.1f)
-                    pcbTraces.add(
-                        PcbTrace(
-                            ptsX = floatArrayOf(px, px, viaX),
-                            ptsY = floatArrayOf(topPadY, topPadY - stubUp, viaY),
-                            widthFactor = 0.10f,
-                            tier = 1,
-                            side = side,
-                            progressStart = 0.11f,
-                            progressEnd = 0.17f,
-                        )
-                    )
-                    pcbVias.add(
-                        PcbVia(
-                            x = viaX,
-                            y = viaY,
-                            outerRadiusCells = 0.30f,
-                            drillRadiusCells = 0.14f,
-                            tier = 1,
-                            side = side,
-                            progress = 0.17f,
-                            phase = gen.nextFloat() * 6.28f,
-                        )
-                    )
-
-                    // Bottom pin 45-degree fan-out downward (stays strictly above lower power bus)
-                    if (icG > 0.22f && (pin == 0 || pin == pinsPerRow - 1 || pin % 2 == 0)) {
-                        val stubDown = (0.48f + (pin % 2) * 0.38f) * aspect
-                        val diagDown = 0.85f + icG * 0.85f
-                        val bViaX = (px + fanDir * diagDown).coerceIn(leftJoinX + 1.8f, rightJoinX - 1.8f)
-                        val maxLowerViaY = (bottomY - 3.6f - mainBusLanes * 0.45f).coerceAtLeast(botPadY + 0.8f)
-                        val bViaY = (botPadY + stubDown + diagDown * aspect).coerceAtMost(maxLowerViaY)
-                        pcbTraces.add(
-                            PcbTrace(
-                                ptsX = floatArrayOf(px, px, bViaX),
-                                ptsY = floatArrayOf(botPadY, botPadY + stubDown, bViaY),
-                                widthFactor = 0.095f,
-                                tier = 1,
-                                side = side,
-                                progressStart = 0.07f,
-                                progressEnd = 0.12f,
-                            )
-                        )
-                        pcbVias.add(
-                            PcbVia(
-                                x = bViaX,
-                                y = bViaY,
-                                outerRadiusCells = 0.28f,
-                                drillRadiusCells = 0.13f,
-                                tier = 1,
-                                side = side,
-                                progress = 0.08f,
-                                phase = gen.nextFloat() * 6.28f,
-                            )
-                        )
-                    }
-                }
-            }
-        }
+        // 4. Electrotechnical PCB Components (0..24 controlled by componentCount slider)
+        // Positioned cleanly in the open courtyard bays & outer margins without overlapping buses/vias!
+        generatePcbComponents(
+            cx = cx,
+            bottomY = bottomY,
+            rootTopY = rootTopY,
+            leftJoinX = leftJoinX,
+            rightJoinX = rightJoinX,
+            upperShelfBaseY = upperShelfBaseY,
+            mainBusLanes = mainBusLanes,
+            g = g,
+            componentCount = componentCount,
+            aspect = aspect,
+            gen = gen,
+        )
 
         // 5. Outer Corner Breakout Buses & Outer Edge Vertical Rails (filling bottom-left & bottom-right corners!)
         if (g > 0.18f) {
@@ -2016,6 +1996,1245 @@ class KettenAsciiScene {
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * Populates up to [componentCount] (0..24) non-overlapping electrotechnical components
+     * across the PCB courtyard bays and outer margins, complete with ENIG pads, silkscreen
+     * outlines, component bodies, and 45-degree trace fan-outs to vias.
+     */
+    private fun generatePcbComponents(
+        cx: Float,
+        bottomY: Float,
+        rootTopY: Float,
+        leftJoinX: Float,
+        rightJoinX: Float,
+        upperShelfBaseY: Float,
+        mainBusLanes: Int,
+        g: Float,
+        componentCount: Int,
+        aspect: Float,
+        gen: Random,
+    ) {
+        val count = componentCount.coerceIn(0, WallpaperPrefs.MAX_COMPONENTS)
+        if (count == 0) return
+
+        val bandH = (bottomY - rootTopY).coerceAtLeast(8f)
+        val bayMidL = leftJoinX + (cx - leftJoinX) * 0.44f
+        val bayMidR = rightJoinX - (rightJoinX - cx) * 0.44f
+        val topRowY = rootTopY + bandH * 0.36f
+        val midRowY = rootTopY + bandH * 0.56f
+        val botRowY = rootTopY + bandH * 0.75f
+        val maxLowerViaY = (bottomY - 3.5f - mainBusLanes * 0.42f).coerceAtLeast(midRowY + 2.0f)
+
+        // Slot 0: Left SOIC IC
+        if (count >= 1) {
+            addSoicIcComponent(
+                icCenterX = bayMidL - 0.6f,
+                icCenterY = midRowY,
+                pinsPerRow = if (g < 0.45f) 4 else if (g < 0.78f) 5 else 6,
+                side = -1,
+                leftJoinX = leftJoinX,
+                rightJoinX = rightJoinX,
+                upperShelfBaseY = upperShelfBaseY,
+                maxLowerViaY = maxLowerViaY,
+                g = g,
+                aspect = aspect,
+                gen = gen,
+            )
+        }
+        // Slot 1: Right QFN / TQFP Microcontroller / Driver IC
+        if (count >= 2) {
+            addQfnIcComponent(
+                icCenterX = bayMidR + 0.6f,
+                icCenterY = midRowY,
+                pinsPerEdge = if (g < 0.55f) 3 else 4,
+                side = 1,
+                aspect = aspect,
+                gen = gen,
+            )
+        }
+        // Slot 2: Left Shielded Power Inductor
+        if (count >= 3) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.INDUCTOR,
+                x = bayMidL - 3.6f, y = topRowY,
+                wCells = 2.3f, hCells = 1.45f,
+                vertical = false, side = -1, progress = 0.14f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 3: Right Shielded Power Inductor
+        if (count >= 4) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.INDUCTOR,
+                x = bayMidR + 0.4f, y = topRowY,
+                wCells = 2.3f, hCells = 1.45f,
+                vertical = false, side = 1, progress = 0.14f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 4: Left Glowing SMD LED (3535 / 0805)
+        if (count >= 5) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.LED_SMD,
+                x = bayMidL + 0.6f, y = botRowY,
+                wCells = 1.6f, hCells = 0.95f,
+                vertical = false, side = -1, progress = 0.08f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 5: Right Glowing SMD LED (3535 / 0805)
+        if (count >= 6) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.LED_SMD,
+                x = bayMidR + 0.4f, y = botRowY,
+                wCells = 1.6f, hCells = 0.95f,
+                vertical = false, side = 1, progress = 0.08f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 6: Left Electrolytic Bulk Capacitor
+        if (count >= 7) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.CAP_ELECTRO,
+                x = bayMidL - 3.3f, y = botRowY,
+                wCells = 2.0f, hCells = 1.35f,
+                vertical = false, side = -1, progress = 0.07f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 7: Right Electrolytic Bulk Capacitor
+        if (count >= 8) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.CAP_ELECTRO,
+                x = bayMidR + 4.2f, y = botRowY,
+                wCells = 2.0f, hCells = 1.35f,
+                vertical = false, side = 1, progress = 0.07f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 8: Left SMD Resistor
+        if (count >= 9) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.RESISTOR,
+                x = bayMidL + 0.3f, y = topRowY,
+                wCells = 1.75f, hCells = 0.80f,
+                vertical = false, side = -1, progress = 0.13f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 9: Right SMD Resistor
+        if (count >= 10) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.RESISTOR,
+                x = bayMidR - 3.6f, y = topRowY,
+                wCells = 1.75f, hCells = 0.80f,
+                vertical = false, side = 1, progress = 0.13f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 10: Left MLCC Ceramic Capacitor
+        if (count >= 11) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.CAP_MLCC,
+                x = bayMidL + 3.6f, y = topRowY,
+                wCells = 1.65f, hCells = 0.80f,
+                vertical = false, side = -1, progress = 0.15f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 11: Right MLCC Ceramic Capacitor
+        if (count >= 12) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.CAP_MLCC,
+                x = bayMidR + 4.2f, y = topRowY,
+                wCells = 1.65f, hCells = 0.80f,
+                vertical = false, side = 1, progress = 0.15f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 12: Left Schottky Diode
+        if (count >= 13) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.DIODE,
+                x = bayMidL + 3.8f, y = botRowY,
+                wCells = 1.85f, hCells = 0.90f,
+                vertical = false, side = -1, progress = 0.09f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 13: Right Schottky Diode
+        if (count >= 14) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.DIODE,
+                x = bayMidR - 3.6f, y = botRowY,
+                wCells = 1.85f, hCells = 0.90f,
+                vertical = false, side = 1, progress = 0.09f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 14: Left SOT-23 MOSFET / Transistor
+        if (count >= 15) {
+            addSot23Component(
+                x = bayMidL - 4.7f, y = midRowY,
+                side = -1, progress = 0.11f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 15: Right SOT-23 MOSFET / Transistor
+        if (count >= 16) {
+            addSot23Component(
+                x = bayMidR - 3.6f, y = midRowY,
+                side = 1, progress = 0.11f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 16: Crystal Oscillator (4-pad metal can)
+        if (count >= 17) {
+            addFourCornerComponent(
+                kind = PcbComponentKind.CRYSTAL,
+                x = bayMidL + 3.8f, y = midRowY,
+                wCells = 2.05f, hCells = 1.25f,
+                side = -1, progress = 0.12f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 17: Tactile Pushbutton Switch
+        if (count >= 18) {
+            addFourCornerComponent(
+                kind = PcbComponentKind.SWITCH_TACT,
+                x = bayMidR + 4.5f, y = midRowY,
+                wCells = 2.15f, hCells = 1.45f,
+                side = 1, progress = 0.12f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 18: Vertical SMD Resistor (between left stitching column & center data spine)
+        if (count >= 19) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.RESISTOR,
+                x = cx - 4.0f, y = midRowY - 1.1f,
+                wCells = 0.85f, hCells = 1.55f,
+                vertical = true, side = -1, progress = 0.10f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 19: Vertical MLCC Capacitor (between right stitching column & center data spine)
+        if (count >= 20) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.CAP_MLCC,
+                x = cx + 4.0f, y = midRowY - 1.1f,
+                wCells = 0.85f, hCells = 1.55f,
+                vertical = true, side = 1, progress = 0.10f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 20: Trimmer Potentiometer
+        if (count >= 21) {
+            addSot23Component(
+                x = cx - 4.0f, y = botRowY - 0.5f,
+                side = -1, progress = 0.08f,
+                aspect = aspect, gen = gen,
+                overrideKind = PcbComponentKind.TRIM_POT,
+            )
+        }
+        // Slot 21: Outer Left 1x4 Through-Hole Pin Header
+        if (count >= 22) {
+            addHeaderComponent(
+                x = (leftJoinX - 2.3f).coerceAtLeast(3.1f),
+                y = midRowY + 0.4f,
+                pins = 4,
+                side = -1,
+                progress = 0.14f,
+                aspect = aspect,
+                gen = gen,
+            )
+        }
+        // Slot 22: Outer Right Glowing SMD LED
+        if (count >= 23) {
+            addTwoTerminalComponent(
+                kind = PcbComponentKind.LED_SMD,
+                x = (rightJoinX + 1.9f).coerceAtMost(cols - 4.0f),
+                y = midRowY - 0.7f,
+                wCells = 0.95f, hCells = 1.55f,
+                vertical = true, side = 1, progress = 0.15f,
+                aspect = aspect, gen = gen,
+            )
+        }
+        // Slot 23: Outer Right Plated Test Point Pair (TP)
+        if (count >= 24) {
+            addTestPointComponent(
+                x = (rightJoinX + 1.9f).coerceAtMost(cols - 4.0f),
+                y = botRowY - 0.6f,
+                side = 1,
+                progress = 0.10f,
+                aspect = aspect,
+                gen = gen,
+            )
+        }
+    }
+
+    private fun addSoicIcComponent(
+        icCenterX: Float,
+        icCenterY: Float,
+        pinsPerRow: Int,
+        side: Int,
+        leftJoinX: Float,
+        rightJoinX: Float,
+        upperShelfBaseY: Float,
+        maxLowerViaY: Float,
+        g: Float,
+        aspect: Float,
+        gen: Random,
+    ) {
+        val pinPitch = 1.02f
+        val halfW = (pinsPerRow - 1) * pinPitch * 0.5f + 0.62f
+        val halfH = 1.08f
+
+        pcbSilks.add(
+            PcbSilkRect(
+                left = icCenterX - halfW,
+                top = icCenterY - halfH,
+                right = icCenterX + halfW,
+                bottom = icCenterY + halfH,
+                pin1X = icCenterX - halfW + 0.42f,
+                pin1Y = icCenterY - halfH + 0.42f,
+            )
+        )
+        pcbComponents.add(
+            PcbComponent(
+                kind = PcbComponentKind.SOIC_IC,
+                x = icCenterX, y = icCenterY,
+                wCells = halfW * 1.92f, hCells = halfH * 1.78f,
+                vertical = false, side = side, progress = 0.11f,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+
+        for (pin in 0 until pinsPerRow) {
+            val px = icCenterX - (pinsPerRow - 1) * pinPitch * 0.5f + pin * pinPitch
+            val topPadY = icCenterY - halfH - 0.20f
+            val botPadY = icCenterY + halfH + 0.20f
+
+            pcbPads.add(PcbSmdPad(x = px, y = topPadY, wCells = 0.46f, hCells = 0.50f, side = side, progress = 0.11f))
+            pcbPads.add(PcbSmdPad(x = px, y = botPadY, wCells = 0.46f, hCells = 0.50f, side = side, progress = 0.09f))
+
+            val fanDir = if (pin < pinsPerRow / 2) -1 else 1
+            val stubUp = (0.48f + (pin % 2) * 0.35f) * aspect
+            val diagU = 0.72f + g * 0.55f
+            val viaX = (px + fanDir * diagU).coerceIn(leftJoinX + 1.8f, rightJoinX - 1.8f)
+            val viaY = (topPadY - stubUp - diagU * aspect).coerceAtLeast(upperShelfBaseY + 2.2f)
+            pcbTraces.add(
+                PcbTrace(
+                    ptsX = floatArrayOf(px, px, viaX),
+                    ptsY = floatArrayOf(topPadY, topPadY - stubUp, viaY),
+                    widthFactor = 0.095f, tier = 1, side = side,
+                    progressStart = 0.11f, progressEnd = 0.17f,
+                )
+            )
+            pcbVias.add(
+                PcbVia(
+                    x = viaX, y = viaY, outerRadiusCells = 0.26f, drillRadiusCells = 0.12f,
+                    tier = 1, side = side, progress = 0.17f, phase = gen.nextFloat() * 6.28f,
+                )
+            )
+
+            if (pin == 0 || pin == pinsPerRow - 1 || pin % 2 == 0) {
+                val stubDown = (0.42f + (pin % 2) * 0.30f) * aspect
+                val diagDown = 0.70f + g * 0.60f
+                val bViaX = (px + fanDir * diagDown).coerceIn(leftJoinX + 1.8f, rightJoinX - 1.8f)
+                val bViaY = (botPadY + stubDown + diagDown * aspect).coerceAtMost(maxLowerViaY)
+                pcbTraces.add(
+                    PcbTrace(
+                        ptsX = floatArrayOf(px, px, bViaX),
+                        ptsY = floatArrayOf(botPadY, botPadY + stubDown, bViaY),
+                        widthFactor = 0.09f, tier = 1, side = side,
+                        progressStart = 0.07f, progressEnd = 0.12f,
+                    )
+                )
+                pcbVias.add(
+                    PcbVia(
+                        x = bViaX, y = bViaY, outerRadiusCells = 0.25f, drillRadiusCells = 0.115f,
+                        tier = 1, side = side, progress = 0.08f, phase = gen.nextFloat() * 6.28f,
+                    )
+                )
+            }
+        }
+    }
+
+    private fun addQfnIcComponent(
+        icCenterX: Float,
+        icCenterY: Float,
+        pinsPerEdge: Int,
+        side: Int,
+        aspect: Float,
+        gen: Random,
+    ) {
+        val halfW = 1.65f
+        val halfH = halfW * aspect * 1.05f
+        pcbSilks.add(
+            PcbSilkRect(
+                left = icCenterX - halfW,
+                top = icCenterY - halfH,
+                right = icCenterX + halfW,
+                bottom = icCenterY + halfH,
+                pin1X = icCenterX - halfW + 0.36f,
+                pin1Y = icCenterY - halfH + 0.32f,
+            )
+        )
+        pcbComponents.add(
+            PcbComponent(
+                kind = PcbComponentKind.QFN_IC,
+                x = icCenterX, y = icCenterY,
+                wCells = halfW * 1.84f, hCells = halfH * 1.84f,
+                vertical = false, side = side, progress = 0.11f,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+        val pitchX = (halfW * 1.45f) / (pinsPerEdge - 1).coerceAtLeast(1)
+        val pitchY = (halfH * 1.35f) / (pinsPerEdge - 1).coerceAtLeast(1)
+        for (p in 0 until pinsPerEdge) {
+            val px = icCenterX - (pinsPerEdge - 1) * pitchX * 0.5f + p * pitchX
+            val py = icCenterY - (pinsPerEdge - 1) * pitchY * 0.5f + p * pitchY
+            pcbPads.add(PcbSmdPad(x = px, y = icCenterY - halfH - 0.12f, wCells = 0.36f, hCells = 0.38f, side = side, progress = 0.11f))
+            pcbPads.add(PcbSmdPad(x = px, y = icCenterY + halfH + 0.12f, wCells = 0.36f, hCells = 0.38f, side = side, progress = 0.09f))
+            pcbPads.add(PcbSmdPad(x = icCenterX - halfW - 0.18f, y = py, wCells = 0.44f, hCells = 0.30f, side = side, progress = 0.10f))
+            pcbPads.add(PcbSmdPad(x = icCenterX + halfW + 0.18f, y = py, wCells = 0.44f, hCells = 0.30f, side = side, progress = 0.10f))
+        }
+        // Corner 45-deg fan-out vias
+        for (sx in intArrayOf(-1, 1)) {
+            val px = icCenterX + sx * (halfW - 0.35f)
+            val topY = icCenterY - halfH - 0.15f
+            val vx = px + sx * 0.65f
+            val vy = topY - 0.65f * aspect
+            pcbTraces.add(
+                PcbTrace(
+                    ptsX = floatArrayOf(px, vx),
+                    ptsY = floatArrayOf(topY, vy),
+                    widthFactor = 0.09f, tier = 1, side = side,
+                    progressStart = 0.11f, progressEnd = 0.16f,
+                )
+            )
+            pcbVias.add(
+                PcbVia(
+                    x = vx, y = vy, outerRadiusCells = 0.25f, drillRadiusCells = 0.115f,
+                    tier = 1, side = side, progress = 0.16f, phase = gen.nextFloat() * 6.28f,
+                )
+            )
+        }
+    }
+
+    private fun addTwoTerminalComponent(
+        kind: PcbComponentKind,
+        x: Float,
+        y: Float,
+        wCells: Float,
+        hCells: Float,
+        vertical: Boolean,
+        side: Int,
+        progress: Float,
+        aspect: Float,
+        gen: Random,
+    ) {
+        val hw = wCells * 0.5f
+        val hh = hCells * 0.5f
+        pcbSilks.add(
+            PcbSilkRect(
+                left = x - hw - 0.14f,
+                top = y - hh - 0.10f,
+                right = x + hw + 0.14f,
+                bottom = y + hh + 0.10f,
+                pin1X = x - hw,
+                pin1Y = y - hh,
+            )
+        )
+        if (vertical) {
+            val padOffset = hh * 0.78f
+            val padW = wCells * 0.88f
+            val padH = (hCells * 0.34f).coerceAtLeast(0.32f)
+            pcbPads.add(PcbSmdPad(x = x, y = y - padOffset, wCells = padW, hCells = padH, side = side, progress = progress))
+            pcbPads.add(PcbSmdPad(x = x, y = y + padOffset, wCells = padW, hCells = padH, side = side, progress = progress))
+            val vy = y - padOffset - 0.55f * aspect
+            val vx = x + side * 0.45f
+            pcbTraces.add(
+                PcbTrace(
+                    ptsX = floatArrayOf(x, x, vx),
+                    ptsY = floatArrayOf(y - padOffset, y - padOffset - 0.22f * aspect, vy),
+                    widthFactor = 0.085f, tier = 1, side = side,
+                    progressStart = progress - 0.02f, progressEnd = progress + 0.03f,
+                )
+            )
+            pcbVias.add(
+                PcbVia(
+                    x = vx, y = vy, outerRadiusCells = 0.22f, drillRadiusCells = 0.10f,
+                    tier = 1, side = side, progress = progress, phase = gen.nextFloat() * 6.28f,
+                )
+            )
+        } else {
+            val padOffset = hw * 0.78f
+            val padW = (wCells * 0.34f).coerceAtLeast(0.38f)
+            val padH = hCells * 0.88f
+            pcbPads.add(PcbSmdPad(x = x - padOffset, y = y, wCells = padW, hCells = padH, side = side, progress = progress))
+            pcbPads.add(PcbSmdPad(x = x + padOffset, y = y, wCells = padW, hCells = padH, side = side, progress = progress))
+            val vx = x + side * (padOffset + 0.58f)
+            val vy = y - 0.42f * aspect
+            pcbTraces.add(
+                PcbTrace(
+                    ptsX = floatArrayOf(x + side * padOffset, x + side * (padOffset + 0.24f), vx),
+                    ptsY = floatArrayOf(y, y, vy),
+                    widthFactor = 0.085f, tier = 1, side = side,
+                    progressStart = progress - 0.02f, progressEnd = progress + 0.03f,
+                )
+            )
+            pcbVias.add(
+                PcbVia(
+                    x = vx, y = vy, outerRadiusCells = 0.22f, drillRadiusCells = 0.10f,
+                    tier = 1, side = side, progress = progress, phase = gen.nextFloat() * 6.28f,
+                )
+            )
+        }
+        pcbComponents.add(
+            PcbComponent(
+                kind = kind,
+                x = x, y = y, wCells = wCells, hCells = hCells,
+                vertical = vertical, side = side, progress = progress,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+    }
+
+    private fun addSot23Component(
+        x: Float,
+        y: Float,
+        side: Int,
+        progress: Float,
+        aspect: Float,
+        gen: Random,
+        overrideKind: PcbComponentKind = PcbComponentKind.TRANSISTOR,
+    ) {
+        val wCells = 1.65f
+        val hCells = 1.18f
+        pcbSilks.add(
+            PcbSilkRect(
+                left = x - wCells * 0.5f - 0.12f,
+                top = y - hCells * 0.5f - 0.10f,
+                right = x + wCells * 0.5f + 0.12f,
+                bottom = y + hCells * 0.5f + 0.10f,
+                pin1X = x - wCells * 0.4f,
+                pin1Y = y - hCells * 0.4f,
+            )
+        )
+        // 3 pads: two on top, one centered on bottom
+        pcbPads.add(PcbSmdPad(x = x - 0.48f, y = y - hCells * 0.56f, wCells = 0.40f, hCells = 0.36f, side = side, progress = progress))
+        pcbPads.add(PcbSmdPad(x = x + 0.48f, y = y - hCells * 0.56f, wCells = 0.40f, hCells = 0.36f, side = side, progress = progress))
+        pcbPads.add(PcbSmdPad(x = x, y = y + hCells * 0.56f, wCells = 0.44f, hCells = 0.36f, side = side, progress = progress))
+
+        val vy = y + hCells * 0.56f + 0.50f * aspect
+        pcbTraces.add(
+            PcbTrace(
+                ptsX = floatArrayOf(x, x + side * 0.35f),
+                ptsY = floatArrayOf(y + hCells * 0.56f, vy),
+                widthFactor = 0.085f, tier = 1, side = side,
+                progressStart = progress - 0.02f, progressEnd = progress + 0.03f,
+            )
+        )
+        pcbVias.add(
+            PcbVia(
+                x = x + side * 0.35f, y = vy, outerRadiusCells = 0.22f, drillRadiusCells = 0.10f,
+                tier = 1, side = side, progress = progress, phase = gen.nextFloat() * 6.28f,
+            )
+        )
+        pcbComponents.add(
+            PcbComponent(
+                kind = overrideKind,
+                x = x, y = y, wCells = wCells, hCells = hCells,
+                vertical = false, side = side, progress = progress,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+    }
+
+    private fun addFourCornerComponent(
+        kind: PcbComponentKind,
+        x: Float,
+        y: Float,
+        wCells: Float,
+        hCells: Float,
+        side: Int,
+        progress: Float,
+        aspect: Float,
+        gen: Random,
+    ) {
+        val hw = wCells * 0.5f
+        val hh = hCells * 0.5f
+        pcbSilks.add(
+            PcbSilkRect(
+                left = x - hw - 0.12f,
+                top = y - hh - 0.10f,
+                right = x + hw + 0.12f,
+                bottom = y + hh + 0.10f,
+                pin1X = x - hw + 0.22f,
+                pin1Y = y - hh + 0.20f,
+            )
+        )
+        for (sx in intArrayOf(-1, 1)) {
+            for (sy in intArrayOf(-1, 1)) {
+                pcbPads.add(
+                    PcbSmdPad(
+                        x = x + sx * (hw + 0.10f),
+                        y = y + sy * (hh * 0.65f),
+                        wCells = 0.44f,
+                        hCells = 0.38f,
+                        side = side,
+                        progress = progress,
+                    )
+                )
+            }
+        }
+        val vy = y - hh - 0.55f * aspect
+        pcbTraces.add(
+            PcbTrace(
+                ptsX = floatArrayOf(x + hw * 0.8f, x + hw * 0.8f + side * 0.45f),
+                ptsY = floatArrayOf(y - hh * 0.65f, vy),
+                widthFactor = 0.085f, tier = 1, side = side,
+                progressStart = progress - 0.02f, progressEnd = progress + 0.03f,
+            )
+        )
+        pcbVias.add(
+            PcbVia(
+                x = x + hw * 0.8f + side * 0.45f, y = vy,
+                outerRadiusCells = 0.22f, drillRadiusCells = 0.10f,
+                tier = 1, side = side, progress = progress, phase = gen.nextFloat() * 6.28f,
+            )
+        )
+        pcbComponents.add(
+            PcbComponent(
+                kind = kind,
+                x = x, y = y, wCells = wCells, hCells = hCells,
+                vertical = false, side = side, progress = progress,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+    }
+
+    private fun addHeaderComponent(
+        x: Float,
+        y: Float,
+        pins: Int,
+        side: Int,
+        progress: Float,
+        aspect: Float,
+        gen: Random,
+    ) {
+        val pitch = 1.02f
+        val hCells = (pins - 1) * pitch + 0.9f
+        val wCells = 1.15f
+        pcbSilks.add(
+            PcbSilkRect(
+                left = x - wCells * 0.5f,
+                top = y - hCells * 0.5f,
+                right = x + wCells * 0.5f,
+                bottom = y + hCells * 0.5f,
+                pin1X = x - wCells * 0.32f,
+                pin1Y = y - hCells * 0.5f + 0.25f,
+            )
+        )
+        for (p in 0 until pins) {
+            val py = y - (pins - 1) * pitch * 0.5f + p * pitch
+            pcbPads.add(
+                PcbSmdPad(
+                    x = x, y = py,
+                    wCells = 0.62f, hCells = 0.42f,
+                    side = side, progress = progress,
+                )
+            )
+        }
+        val vx = x - side * 0.85f
+        val vy = y - (pins - 1) * pitch * 0.5f - 0.35f * aspect
+        pcbTraces.add(
+            PcbTrace(
+                ptsX = floatArrayOf(x, vx),
+                ptsY = floatArrayOf(y - (pins - 1) * pitch * 0.5f, vy),
+                widthFactor = 0.085f, tier = 1, side = side,
+                progressStart = progress - 0.02f, progressEnd = progress + 0.03f,
+            )
+        )
+        pcbComponents.add(
+            PcbComponent(
+                kind = PcbComponentKind.PIN_HEADER,
+                x = x, y = y, wCells = wCells, hCells = hCells,
+                vertical = true, side = side, progress = progress,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+    }
+
+    private fun addTestPointComponent(
+        x: Float,
+        y: Float,
+        side: Int,
+        progress: Float,
+        aspect: Float,
+        gen: Random,
+    ) {
+        pcbComponents.add(
+            PcbComponent(
+                kind = PcbComponentKind.TEST_POINT,
+                x = x, y = y, wCells = 1.15f, hCells = 1.65f,
+                vertical = true, side = side, progress = progress,
+                phase = gen.nextFloat() * 6.28f,
+            )
+        )
+        pcbTraces.add(
+            PcbTrace(
+                ptsX = floatArrayOf(x, x + side * 0.65f),
+                ptsY = floatArrayOf(y - 0.45f, y - 0.45f - 0.50f * aspect),
+                widthFactor = 0.085f, tier = 1, side = side,
+                progressStart = progress - 0.02f, progressEnd = progress + 0.03f,
+            )
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // Banana Plant Procedural Generator ("halve bananenboom aan beide zijden")
+    //  - Morning / small (g ~ 0): short shoot with small narrow leaves that curve
+    //    cleanly past the KETTEN logo corners/sides without growing through it.
+    //  - Full size (g -> 1): thick fibrous 3D pseudostem near each outer edge with
+    //    sweeping broad banana fronds; outer fronds extend off-screen so each
+    //    side renders as a lush half-tree. No bananas.
+    // -------------------------------------------------------------------------
+
+    private fun generateBananaFarBackground(
+        rootTopY: Float,
+        farG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val baseEdgeX = if (side < 0) cols * 0.14f else cols * 0.86f
+            val frondCount = if (farG > 0.55f) 3 else 2
+            for (k in 0 until frondCount) {
+                val startY = rows * (0.28f - k * 0.07f)
+                val targetX = if (side < 0) cols * (0.28f + k * 0.07f) else cols * (0.72f - k * 0.07f)
+                val targetY = (logoTopY - 3.5f - k * 3.0f).coerceAtLeast(1.5f)
+                generateBackgroundCornerSprig(
+                    startX = baseEdgeX, startY = startY,
+                    targetX = targetX, targetY = targetY,
+                    fillFactor = farG * 0.85f,
+                    side = side, layer = 0, progressBase = 0.78f,
+                    gen = Random(8100 + side * 211 + k * 59),
+                )
+            }
+            // Subtle far silhouette rising in lower flank behind pseudostem
+            if (farG > 0.35f) {
+                generateBackgroundCanopyVine(
+                    startX = if (side < 0) cols * 0.12f else cols * 0.88f,
+                    startY = rootTopY - 1f,
+                    targetX = if (side < 0) cols * 0.03f else cols * 0.97f,
+                    targetY = logoExclMaxY(pad = 1.2f) + 2f,
+                    fill = farG * 0.75f,
+                    side = side, layer = 0, progressBase = 0.25f,
+                    gen = Random(8200 + side * 131 + gen.nextInt(17)),
+                )
+            }
+        }
+    }
+
+    private fun generateBananaMidground(
+        rootTopY: Float,
+        leftJoinX: Float,
+        rightJoinX: Float,
+        midG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.2f)
+        for (side in intArrayOf(-1, 1)) {
+            val startX = if (side < 0) leftJoinX - 0.8f else rightJoinX + 0.8f
+            val crownY = (rootTopY - (10f + midG * (rootTopY - rows * 0.28f))).coerceAtLeast(rows * 0.24f)
+            // 1–2 midground banana fronds peeking behind the main tree toward upper canopy
+            val reach = 10f + midG * 13f
+            val inward = -side
+            val ctrlX = startX + inward * reach * 0.55f
+            val ctrlY = (crownY - 7f - midG * 5f).coerceAtLeast(2.0f)
+            val endX = startX + inward * reach
+            val endY = (ctrlY + 5f).coerceAtMost(logoTopY - 1.5f)
+            addBananaFrond(
+                startX = startX,
+                startY = crownY + 2f,
+                ctrlX = ctrlX,
+                ctrlY = ctrlY,
+                endX = endX,
+                endY = endY,
+                maxHalfWidth = 0.95f + midG * 0.55f,
+                side = side,
+                progBase = 0.72f,
+                gid = allocGroup(gen),
+                frondFlexBase = 0.28f,
+                layer = 1,
+                gen = Random(8400 + side * 173),
+            )
+        }
+    }
+
+    private fun generateBananaTree(
+        footX: Float,
+        footY: Float,
+        side: Int, // -1 = left half-tree, +1 = right half-tree
+        g: Float,
+        anchors: MutableList<SproutAnchor>,
+        gen: Random,
+    ) {
+        val inward = -side
+        val outward = side
+
+        // Crown rises from just below logo bottom (morning small shoot) up to above logo top (full size),
+        // leaning subtly toward the outer edge so full-grown leaves naturally extend off-screen ("halve boom").
+        val targetCrownX = if (side < 0) cols * 0.058f else cols * 0.942f - 1f
+        val crownX = footX + (targetCrownX - footX) * (0.15f + 0.85f * g)
+        val fullCrownY = (rows * 0.235f).coerceAtMost(logoExclMinY() - 5.5f)
+        val youngCrownY = (footY - 9.5f).coerceAtLeast(logoExclMaxY() + 3.2f)
+        val crownY = youngCrownY + (fullCrownY - youngCrownY) * g
+
+        val ctrlStemX = (footX + crownX) * 0.5f + outward * (0.4f + g * 0.8f)
+        val ctrlStemY = (footY + crownY) * 0.5f
+
+        val baseThickness = 1.55f + g * 3.15f // 1-2 cells small -> 4-5 cells mature pseudostem
+        val stemSpanY = (footY - crownY).coerceAtLeast(6f)
+        progPerCell = 0.76f / stemSpanY.coerceAtLeast(10f)
+
+        // 1. Fibrous 3D Banana Pseudostem (composed of overlapping leaf-sheath columns)
+        var lastX = -999
+        var lastY = -999
+        var stepCounter = 0
+        var t = 0f
+        var nextAnchor = 0
+        val anchorTs = floatArrayOf(0.22f, 0.48f, 0.74f, 0.96f)
+
+        while (t <= 1f) {
+            val mt = 1f - t
+            val sx = mt * mt * footX + 2f * mt * t * ctrlStemX + t * t * crownX
+            val sy = mt * mt * footY + 2f * mt * t * ctrlStemY + t * t * crownY
+            val ix = sx.roundToInt()
+            val iy = sy.roundToInt()
+
+            if (ix != lastX || iy != lastY) {
+                val dx = if (lastX == -999) 0 else ix - lastX
+                val dy = if (lastY == -999) -1 else iy - lastY
+                val prog = 0.22f + 0.70f * t
+
+                val taper = (1f - t * 0.42f).coerceIn(0.55f, 1f)
+                val climbG = ((g - 0.08f - 0.26f * t) / (0.92f - 0.26f * t)).coerceIn(0f, 1f)
+                val localThick = 1.55f + (baseThickness - 1.55f) * climbG
+                val colWidth = (localThick * taper).roundToInt().coerceIn(1, 5)
+
+                for (w in 0 until colWidth) {
+                    val u = if (colWidth == 1) 0.70f else (w.toFloat() / (colWidth - 1).toFloat())
+                    val cylShade = u * 2f - 1f
+                    val tx = (ix + inward * (w - colWidth / 2)).coerceIn(0, cols - 1)
+                    if (isInsideLogoExclusion(tx.toFloat(), iy.toFloat(), pad = 0.5f)) continue
+
+                    // Fibrous overlapping leaf sheaths instead of woody oak bark
+                    val isSheathSeam = colWidth >= 3 && w in 1 until (colWidth - 1) && (stepCounter % 4 == w % 3)
+                    val ch = when {
+                        colWidth == 1 -> dirChar(dx, dy)
+                        w == 0 -> if (side < 0) '(' else ')'
+                        w == colWidth - 1 -> if (side < 0) ')' else '('
+                        isSheathSeam -> if ((stepCounter / 4) % 2 == 0) '│' else '▒'
+                        w == 1 -> '|'
+                        else -> if (stepCounter % 3 == 0) '│' else '|'
+                    }
+
+                    floraNodes.add(
+                        FloraNode(
+                            x = tx.toFloat(),
+                            y = iy.toFloat(),
+                            ch = ch,
+                            kind = NodeKind.TRUNK_3D,
+                            side = side,
+                            progress = prog,
+                            groupId = 0,
+                            phase = gen.nextFloat() * 6.28f,
+                            flex = 0.12f + t * 0.10f,
+                            shade = cylShade,
+                            thick = (colWidth - 1) / 4f,
+                            variant = if (t < 0.25f) 3 else 2, // 2 = fresh green banana sheath, 3 = warm dry base sheath
+                        )
+                    )
+                }
+
+                if (nextAnchor < anchorTs.size && t >= anchorTs[nextAnchor]) {
+                    nextAnchor++
+                    anchors.add(SproutAnchor(x = ix.toFloat(), y = iy.toFloat(), side = side))
+                }
+
+                lastX = ix
+                lastY = iy
+                stepCounter++
+            }
+            t += 0.008f
+        }
+
+        // Leaf-sheath V-collar at top of pseudostem crown
+        if (g > 0.20f) {
+            val cxi = crownX.roundToInt()
+            val cyi = crownY.roundToInt()
+            for (dx in intArrayOf(-1, 1)) {
+                val cxCol = (cxi + dx).coerceIn(0, cols - 1)
+                if (!isInsideLogoExclusion(cxCol.toFloat(), cyi.toFloat(), pad = 0.5f)) {
+                    floraNodes.add(
+                        FloraNode(
+                            x = cxCol.toFloat(), y = cyi.toFloat(),
+                            ch = if (dx < 0) '\\' else '/',
+                            kind = NodeKind.BRANCH, side = side, progress = 0.90f,
+                            groupId = 0, phase = 0f, flex = 0.20f, variant = 4,
+                        )
+                    )
+                }
+            }
+        }
+
+        val logoMinX = logoExclMinX()
+        val logoMaxX = logoExclMaxX()
+        val logoMinY = logoExclMinY()
+        val logoMaxY = logoExclMaxY()
+        val sideCorridorX = if (side < 0) logoMinX - 1.4f else logoMaxX + 1.4f
+
+        // 2. Central Upright Spear / Cigar Leaf (young unfurling leaf at crown apex)
+        val spearLen = 4.5f + g * 5.5f
+        val spearTipX = (crownX + inward * (0.8f + g * 1.1f)).let {
+            if (side < 0) it.coerceAtMost(sideCorridorX) else it.coerceAtLeast(sideCorridorX)
+        }
+        val spearTipY = (crownY - spearLen).coerceAtLeast(1.2f)
+        addBananaFrond(
+            startX = crownX, startY = crownY,
+            ctrlX = (crownX + spearTipX) * 0.5f, ctrlY = (crownY + spearTipY) * 0.5f,
+            endX = spearTipX, endY = spearTipY,
+            maxHalfWidth = 0.45f + g * 0.35f,
+            side = side, progBase = 0.90f,
+            gid = allocGroup(gen), frondFlexBase = 0.30f, layer = 2,
+            gen = gen, anchors = anchors,
+        )
+
+        // 3. Young Morning Leaves (g < 0.42): small, neat leaves that curve past the logo edge
+        //    without ever growing into or behind the KETTEN logo!
+        if (g < 0.45f) {
+            val youngFade = (1f - ((g - 0.25f) / 0.20f).coerceIn(0f, 1f))
+            val leafScale = (0.75f + g * 0.65f) * youngFade.coerceAtLeast(0.35f)
+
+            // 3a. Small inward-up leaf grazing right beside the bottom-side corner of the logo
+            val grazeX = if (side < 0) (logoMinX - 1.2f) else (logoMaxX + 1.2f)
+            val grazeY = (crownY - 6.2f * leafScale).coerceAtLeast(logoMinY + 1.5f)
+            addBananaFrond(
+                startX = crownX + inward * 0.4f, startY = crownY + 0.4f,
+                ctrlX = crownX + inward * 1.4f, ctrlY = crownY - 3.2f * leafScale,
+                endX = grazeX, endY = grazeY,
+                maxHalfWidth = 0.85f,
+                side = side, progBase = 0.86f,
+                gid = allocGroup(gen), frondFlexBase = 0.32f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+
+            // 3b. Small low-inward leaf curving just underneath the KETTEN logo
+            val underTargetX = crownX + inward * (6.2f + g * 4.5f)
+            val underTargetY = (logoMaxY + 1.4f).coerceIn(crownY - 2.0f, footY - 2.5f)
+            addBananaFrond(
+                startX = crownX + inward * 0.5f, startY = crownY + 1.2f,
+                ctrlX = crownX + inward * 3.2f, ctrlY = (crownY - 1.2f).coerceAtLeast(logoMaxY + 0.8f),
+                endX = underTargetX, endY = underTargetY,
+                maxHalfWidth = 0.90f,
+                side = side, progBase = 0.84f,
+                gid = allocGroup(gen), frondFlexBase = 0.34f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+
+            // 3c. Small outward leaf pointing toward screen edge
+            addBananaFrond(
+                startX = crownX + outward * 0.4f, startY = crownY + 0.6f,
+                ctrlX = crownX + outward * 2.5f, ctrlY = crownY - 2.6f * leafScale,
+                endX = crownX + outward * (5.0f + g * 4.0f), endY = crownY + 0.5f,
+                maxHalfWidth = 0.85f,
+                side = side, progBase = 0.85f,
+                gid = allocGroup(gen), frondFlexBase = 0.32f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+        }
+
+        // 4. Mature Sweeping Banana Fronds (emerge smoothly as crown climbs past morning -> evening)
+        if (g >= 0.24f) {
+            val matG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
+
+            // 4a. High Canopy Arching Frond (sweeps high across the top above the logo)
+            val highReach = 8f + matG * (cols * 0.36f)
+            addBananaFrond(
+                startX = crownX + inward * 0.5f, startY = crownY,
+                ctrlX = crownX + inward * (highReach * 0.52f),
+                ctrlY = (crownY - 9f - matG * 7f).coerceAtLeast(1.5f),
+                endX = crownX + inward * highReach,
+                endY = (crownY - 2f - matG * 4f).coerceAtLeast(3.5f).coerceAtMost(logoMinY - 2.2f),
+                maxHalfWidth = 1.15f + matG * 0.95f,
+                side = side, progBase = 0.88f,
+                gid = allocGroup(gen), frondFlexBase = 0.35f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+
+            // 4b. Upper-Mid Sweeping Frond (arches cleanly just above the KETTEN logo)
+            val midReach = 7f + matG * (cols * 0.29f)
+            addBananaFrond(
+                startX = crownX + inward * 0.6f, startY = crownY + 1.2f,
+                ctrlX = crownX + inward * (midReach * 0.48f),
+                ctrlY = (crownY - 4.0f).coerceAtLeast(3.0f).coerceAtMost(logoMinY - 2.5f),
+                endX = crownX + inward * midReach,
+                endY = (logoMinY - 1.6f).coerceAtLeast(crownY + 1.0f),
+                maxHalfWidth = 1.10f + matG * 0.85f,
+                side = side, progBase = 0.85f,
+                gid = allocGroup(gen), frondFlexBase = 0.38f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+
+            // 4c. Outer-High & Outer-Mid Fronds -> extend beyond screen edge ("halve boom")!
+            addBananaFrond(
+                startX = crownX + outward * 0.4f, startY = crownY + 0.5f,
+                ctrlX = crownX + outward * (5f + matG * 6f),
+                ctrlY = (crownY - 6f - matG * 4f).coerceAtLeast(1.5f),
+                endX = crownX + outward * (10f + matG * 10f),
+                endY = crownY + 2f,
+                maxHalfWidth = 1.15f + matG * 0.85f,
+                side = side, progBase = 0.86f,
+                gid = allocGroup(gen), frondFlexBase = 0.36f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+
+            addBananaFrond(
+                startX = crownX + outward * 0.5f, startY = crownY + 2.5f,
+                ctrlX = crownX + outward * (4f + matG * 5f),
+                ctrlY = crownY - 1.5f,
+                endX = crownX + outward * (9f + matG * 9f),
+                endY = (crownY + 9f + matG * 5f).coerceAtMost(footY - 2.0f),
+                maxHalfWidth = 1.05f + matG * 0.75f,
+                side = side, progBase = 0.80f,
+                gid = allocGroup(gen), frondFlexBase = 0.34f, layer = 2,
+                gen = gen, anchors = anchors,
+            )
+
+            // 4d. Lower-Collar Frond (emerges halfway up stem once mature, dipping cleanly below logo)
+            if (matG > 0.25f) {
+                val lowFrac = ((matG - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                val collarY = (logoMaxY + 2.5f).coerceIn(crownY + 4f, footY - 4.0f)
+                val collarX = footX + (crownX - footX) * ((footY - collarY) / stemSpanY).coerceIn(0.2f, 0.8f)
+                val lowReach = 5.5f + lowFrac * (cols * 0.19f)
+                addBananaFrond(
+                    startX = collarX + inward * 0.8f, startY = collarY,
+                    ctrlX = collarX + inward * (lowReach * 0.45f),
+                    ctrlY = (collarY - 2.2f).coerceAtLeast(logoMaxY + 1.0f),
+                    endX = collarX + inward * lowReach,
+                    endY = (collarY + 4.5f).coerceAtMost(footY - 1.6f),
+                    maxHalfWidth = 0.95f + lowFrac * 0.65f,
+                    side = side, progBase = 0.65f,
+                    gid = allocGroup(gen), frondFlexBase = 0.32f, layer = 2,
+                    gen = gen, anchors = anchors,
+                )
+            }
+
+            // 4e. Extra Crown-Top Inner Leaf at high evening lushness
+            if (matG > 0.55f) {
+                val topFrac = ((matG - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                val topReach = 6f + topFrac * (cols * 0.22f)
+                addBananaFrond(
+                    startX = crownX + inward * 0.3f, startY = crownY - 0.6f,
+                    ctrlX = crownX + inward * (topReach * 0.42f),
+                    ctrlY = (crownY - 11f - topFrac * 4f).coerceAtLeast(1.0f),
+                    endX = crownX + inward * topReach,
+                    endY = (crownY - 6f - topFrac * 3f).coerceAtLeast(2.0f),
+                    maxHalfWidth = 1.0f + topFrac * 0.65f,
+                    side = side, progBase = 0.92f,
+                    gid = allocGroup(gen), frondFlexBase = 0.38f, layer = 2,
+                    gen = gen, anchors = anchors,
+                )
+            }
+
+            // 4f. Small Base Sucker / Daughter Shoot near root foot (above substrate)
+            if (matG > 0.40f) {
+                val pupG = ((matG - 0.40f) / 0.60f).coerceIn(0f, 1f)
+                val pupX = (footX + outward * 1.4f).coerceIn(1.2f, cols - 2.2f)
+                val pupH = 3.5f + pupG * 3.5f
+                addBananaFrond(
+                    startX = pupX, startY = footY - 0.6f,
+                    ctrlX = pupX + inward * 0.8f, ctrlY = footY - pupH * 0.6f,
+                    endX = pupX + inward * (2.2f + pupG * 1.8f), endY = (footY - pupH).coerceAtLeast(logoMaxY + 2.0f),
+                    maxHalfWidth = 0.65f + pupG * 0.25f,
+                    side = side, progBase = 0.30f,
+                    gid = allocGroup(gen), frondFlexBase = 0.28f, layer = 2,
+                    gen = gen, anchors = anchors,
+                )
+            }
+        }
+    }
+
+    /**
+     * Renders a single broad, arching banana frond along a quadratic Bézier curve:
+     * a stiff petiole base, central midrib (carrying energy pulses), and a tapered
+     * multi-row leaf blade with overhead lighting and subtle natural wind slits.
+     * Automatically tapers cleanly to a tip just before the logo exclusion box.
+     */
+    private fun addBananaFrond(
+        startX: Float,
+        startY: Float,
+        ctrlX: Float,
+        ctrlY: Float,
+        endX: Float,
+        endY: Float,
+        maxHalfWidth: Float,
+        side: Int,
+        progBase: Float,
+        gid: Int,
+        frondFlexBase: Float,
+        layer: Int = 2,
+        gen: Random,
+        anchors: MutableList<SproutAnchor>? = null,
+    ) {
+        val estLen = hypot(ctrlX - startX, ctrlY - startY) + hypot(endX - ctrlX, endY - ctrlY)
+        val totalSamples = (estLen * 1.6f).roundToInt().coerceIn(8, 64)
+        val aspect = (cellW / cellH).coerceIn(0.45f, 0.85f)
+
+        // Find the furthest t before hitting the logo exclusion border or substrate band so the
+        // frond tapers smoothly to a natural pointed tip right past the logo instead of slicing flat.
+        var safeMaxT = 1f
+        for (i in 1..totalSamples) {
+            val tt = i.toFloat() / totalSamples
+            val mt = 1f - tt
+            val bx = mt * mt * startX + 2f * mt * tt * ctrlX + tt * tt * endX
+            val by = mt * mt * startY + 2f * mt * tt * ctrlY + tt * tt * endY
+            if (by > substrateTopY - 1.1f || isInsideLogoExclusion(bx, by, pad = 0.85f)) {
+                safeMaxT = ((i - 1).toFloat() / totalSamples).coerceAtLeast(0.18f)
+                break
+            }
+        }
+
+        val midribKind = when (layer) {
+            0 -> NodeKind.FAR_VINE
+            1 -> NodeKind.MID_STALK
+            else -> NodeKind.BRANCH
+        }
+        val bladeKind = when (layer) {
+            0 -> NodeKind.FAR_LEAF
+            1 -> NodeKind.MID_LEAF
+            else -> NodeKind.BANANA_LEAF
+        }
+
+        var prevMx = Int.MIN_VALUE
+        var prevMy = Int.MIN_VALUE
+        var lastTipX = startX
+        var lastTipY = startY
+        var step = 0
+
+        for (i in 1..totalSamples) {
+            val u = i.toFloat() / totalSamples
+            val tt = u * safeMaxT
+            val mt = 1f - tt
+            val fx = mt * mt * startX + 2f * mt * tt * ctrlX + tt * tt * endX
+            val fy = mt * mt * startY + 2f * mt * tt * ctrlY + tt * tt * endY
+
+            // Tangent & screen-aspect-weighted perpendicular vector
+            val dxdt = 2f * mt * (ctrlX - startX) + 2f * tt * (endX - ctrlX)
+            val dydt = 2f * mt * (ctrlY - startY) + 2f * tt * (endY - ctrlY)
+            val tLen = hypot(dxdt, dydt).coerceAtLeast(0.001f)
+            val dirX = dxdt / tLen
+            val dirY = dydt / tLen
+            var perpX = -dirY
+            var perpY = dirX * aspect
+            val pLen = hypot(perpX, perpY).coerceAtLeast(0.001f)
+            perpX /= pLen
+            perpY /= pLen
+
+            val mx = fx.roundToInt()
+            val my = fy.roundToInt()
+            if (mx == prevMx && my == prevMy) continue
+            step++
+
+            val dx = if (prevMx == Int.MIN_VALUE) dirX.roundToInt() else mx - prevMx
+            val dy = if (prevMy == Int.MIN_VALUE) dirY.roundToInt() else my - prevMy
+            prevMx = mx
+            prevMy = my
+
+            val frondProg = progBase + u * estLen * progPerCell * 0.55f
+            val frondFlex = frondFlexBase + 0.85f * (u * u)
+
+            if (mx in 0 until cols && my in 0 until rows &&
+                my <= substrateTopY - 0.8f &&
+                !isInsideLogoExclusion(mx.toFloat(), my.toFloat(), pad = 0.55f)
+            ) {
+                lastTipX = mx.toFloat()
+                lastTipY = my.toFloat()
+
+                val isPetiole = u < 0.18f
+                val midCh = when {
+                    abs(dirY) < 0.25f -> if (isPetiole) '=' else '-'
+                    isPetiole -> dirChar(dx, dy)
+                    u > 0.90f -> if (dirY > 0.2f) ',' else '.'
+                    else -> dirChar(dx, dy)
+                }
+                floraNodes.add(
+                    FloraNode(
+                        x = mx.toFloat(), y = my.toFloat(),
+                        ch = midCh, kind = midribKind, side = side,
+                        progress = frondProg, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = frondFlex,
+                        variant = if (isPetiole && maxHalfWidth > 1.2f) 4 else 0,
+                        depth = u * 0.30f,
+                    )
+                )
+
+                // Broad paddle-shaped lamina around the midrib
+                if (u >= 0.16f && u < 0.96f) {
+                    val v = ((u - 0.16f) / 0.80f).coerceIn(0f, 1f)
+                    val envelope = sin(Math.pow(v.toDouble(), 0.72).toFloat() * PI.toFloat()).coerceIn(0f, 1f)
+                    val localHalfW = (maxHalfWidth * envelope).roundToInt().coerceAtLeast(if (v in 0.12f..0.78f) 1 else 0)
+                    val windSlit = maxHalfWidth >= 1.35f && step % 5 == 0 && v in 0.24f..0.82f
+
+                    for (d in -localHalfW..localHalfW) {
+                        if (d == 0) continue
+                        if (windSlit && abs(d) == localHalfW) continue
+                        val lx = (fx + perpX * d).roundToInt()
+                        val ly = (fy + perpY * d).roundToInt()
+                        if (lx !in 0 until cols || ly !in 0 until rows) continue
+                        if (ly > substrateTopY - 0.8f) continue
+                        if (isInsideLogoExclusion(lx.toFloat(), ly.toFloat(), pad = 0.55f)) continue
+
+                        val isUpperEdge = ly < my || (ly == my && d < 0)
+                        val isOuterEdge = abs(d) == localHalfW
+                        val bladeVariant = when {
+                            isUpperEdge -> 2
+                            isOuterEdge && ly > my -> 0
+                            else -> 1
+                        }
+                        val bladeCh = when {
+                            v > 0.84f -> if (isUpperEdge) '\'' else ','
+                            isOuterEdge && isUpperEdge -> if (abs(dirY) < 0.35f) '~' else if (dirX * dirY < 0f) '/' else '\\'
+                            isOuterEdge -> if (abs(dirY) < 0.35f) '_' else ','
+                            maxHalfWidth >= 1.55f && abs(d) == 1 -> if (step % 2 == 0) '▒' else '='
+                            else -> '~'
+                        }
+                        floraNodes.add(
+                            FloraNode(
+                                x = lx.toFloat(), y = ly.toFloat(),
+                                ch = bladeCh, kind = bladeKind, side = side,
+                                progress = frondProg, groupId = gid,
+                                phase = gen.nextFloat() * 6.28f,
+                                flex = frondFlex * (1.05f + 0.08f * abs(d)),
+                                variant = bladeVariant,
+                                depth = u * 0.35f,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        if (layer == 2 && anchors != null && estLen > 6f) {
+            anchors.add(SproutAnchor(x = lastTipX, y = lastTipY, side = side))
         }
     }
 
@@ -2903,7 +4122,16 @@ class KettenAsciiScene {
                     // mature trunk reads as one solid, forward body instead of a bright and a dim edge.
                     val even = n.thick
                     val lift = if (s >= 0f) 1.15f + 0.30f * s else 1.0f + 0.30f * s * (1f - 0.75f * even)
-                    baseCol = barkTone(baseCol, 0.50f, lift + 0.18f * even)
+                    val isBananaSheath = n.variant == 2 || n.variant == 3
+                    val barkDesat = when (n.variant) {
+                        2 -> 0.16f // fresh green banana pseudostem sheath
+                        3 -> 0.34f // warmer fibrous lower sheath
+                        else -> 0.50f
+                    }
+                    baseCol = barkTone(baseCol, barkDesat, lift + 0.18f * even)
+                    if (isBananaSheath && n.variant == 2) {
+                        baseCol = SpectralRecipe.lerpColor(baseCol, colors.leaf, 0.24f)
+                    }
                     // Warm rim-light on the inner edge of the cylinder (enhanced when lights are near!)
                     val rimFactor = ((s - 0.35f) / 0.65f).coerceIn(0f, 1f)
                     val warmRim = (rimFactor * 0.42f + lightIllum * (0.45f + rimFactor * 0.55f)).coerceIn(0f, 1f)
@@ -2980,6 +4208,32 @@ class KettenAsciiScene {
                         }
                         lightIllum > 0.15f -> {
                             SpectralRecipe.lerpColor(baseLeaf, colors.trunkRimWarm, lightIllum * 0.65f)
+                        }
+                        else -> baseLeaf
+                    }
+                }
+                NodeKind.BANANA_LEAF -> {
+                    if (windActive && (n.ch == '~' || n.ch == '-')) {
+                        val flutter = sin(flutterPhaseNow + n.phase).toFloat() * 0.35f * gustNow
+                        val lean = localWind + flutter
+                        if (gustNow > 0.86f && abs(lean) > 0.65f) {
+                            ch = if (n.ch == '~') '-' else '~'
+                        }
+                    }
+                    var baseLeaf = when (n.variant) {
+                        0 -> colors.leafDark
+                        2 -> colors.leafBright
+                        else -> colors.leaf
+                    }
+                    if (n.depth > 0.05f) baseLeaf = SpectralRecipe.lerpColor(baseLeaf, colors.leafBright, n.depth * 0.18f)
+                    val boost = max(pulseHit, touchBoost)
+                    col = when {
+                        boost > 0.15f -> {
+                            if (boost > 0.65f) glow = 1
+                            SpectralRecipe.lerpColor(baseLeaf, colors.leafBright, boost)
+                        }
+                        lightIllum > 0.15f -> {
+                            SpectralRecipe.lerpColor(baseLeaf, colors.trunkRimWarm, lightIllum * 0.62f)
                         }
                         else -> baseLeaf
                     }
@@ -3115,7 +4369,7 @@ class KettenAsciiScene {
     }
 
     private fun isLeafy(kind: NodeKind): Boolean =
-        kind == NodeKind.LEAF || kind == NodeKind.MID_LEAF || kind == NodeKind.FAR_LEAF || kind == NodeKind.BUD
+        kind == NodeKind.LEAF || kind == NodeKind.BANANA_LEAF || kind == NodeKind.MID_LEAF || kind == NodeKind.FAR_LEAF || kind == NodeKind.BUD
 
     private fun isVegetation(kind: NodeKind): Boolean = when (kind) {
         NodeKind.ROOT_ORGANIC, NodeKind.ROOT_PCB, NodeKind.ROOT_PAD, NodeKind.TRUNK_3D -> false
@@ -3327,6 +4581,9 @@ class KettenAsciiScene {
             canvas.drawRoundRect(pcbPadRect, padCornerR, padCornerR, pcbFillPaint)
         }
 
+        // 3b. Electrotechnical Component Bodies (ICs, Inductors, Resistors, MLCCs, Elcos, LEDs, Diodes, etc.)
+        drawPcbComponentBodies(canvas, pxShift, vitality, padCopperCol)
+
         // 4. Plated Through-Hole Vias (copper annular ring + dark #000000 drill hole)
         for (i in 0 until pcbVias.size) {
             val v = pcbVias[i]
@@ -3379,6 +4636,255 @@ class KettenAsciiScene {
             // Crisp dark center drill hole (#000000 AMOLED pure black)
             pcbFillPaint.color = colors.bg
             canvas.drawCircle(vx, vy, drillR, pcbFillPaint)
+        }
+    }
+
+    private fun drawPcbComponentBodies(
+        canvas: Canvas,
+        pxShift: Float,
+        vitality: Float,
+        padCopperCol: Int,
+    ) {
+        if (pcbComponents.isEmpty()) return
+
+        val epoxyBody = SpectralRecipe.lerpColor(colors.bg, colors.rootDim, 0.42f)
+        val epoxyEdge = SpectralRecipe.lerpColor(colors.rootDim, colors.rootMid, 0.55f)
+        val mlccBody = SpectralRecipe.lerpColor(colors.rootNode, colors.trunkRimWarm, 0.42f)
+        val mlccDark = SpectralRecipe.lerpColor(colors.rootDim, mlccBody, 0.65f)
+        val metalSilver = SpectralRecipe.lerpColor(colors.rootMid, colors.trunkRimWarm, 0.55f)
+        val cornerR = (cellW * 0.12f).coerceAtLeast(1.5f)
+        val strokeW = (cellW * 0.06f).coerceAtLeast(1.1f)
+
+        for (i in 0 until pcbComponents.size) {
+            val c = pcbComponents[i]
+            val cx = c.x * cellW + cellW * 0.5f + pxShift
+            val cy = offsetY + c.y * cellH + cellH * 0.5f
+            val w = c.wCells * cellW
+            val h = c.hCells * cellH
+            val hw = w * 0.5f
+            val hh = h * 0.5f
+
+            var pulseHit = 0f
+            for (p in pulses) {
+                if (!p.active) continue
+                if (p.side != 0 && c.side != 0 && p.side != c.side) continue
+                val hit = pulseProfile(p, c.progress)
+                if (hit > pulseHit) pulseHit = hit
+            }
+
+            when (c.kind) {
+                PcbComponentKind.SOIC_IC, PcbComponentKind.QFN_IC -> {
+                    pcbPadRect.set(cx - hw, cy - hh, cx + hw, cy + hh)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR, cornerR, pcbFillPaint)
+                    pcbSilkPaint.color = if (pulseHit > 0.2f) {
+                        SpectralRecipe.lerpColor(epoxyEdge, colors.pulseTrail, pulseHit * 0.7f)
+                    } else {
+                        epoxyEdge
+                    }
+                    pcbSilkPaint.strokeWidth = strokeW
+                    canvas.drawRoundRect(pcbPadRect, cornerR, cornerR, pcbSilkPaint)
+
+                    // Pin-1 bevel/dot + subtle IC laser-mark ring/die outline
+                    pcbFillPaint.color = padCopperCol
+                    canvas.drawCircle(cx - hw + cellW * 0.28f, cy - hh + cellH * 0.22f, (cellW * 0.10f).coerceAtLeast(1.5f), pcbFillPaint)
+                    if (c.kind == PcbComponentKind.QFN_IC) {
+                        pcbSilkPaint.color = SpectralRecipe.withAlpha(colors.rootMid, 120)
+                        canvas.drawCircle(cx, cy, min(hw, hh) * 0.42f, pcbSilkPaint)
+                    } else {
+                        pcbSilkPaint.color = SpectralRecipe.withAlpha(colors.rootMid, 120)
+                        canvas.drawLine(cx - hw * 0.55f, cy, cx + hw * 0.55f, cy, pcbSilkPaint)
+                    }
+                }
+                PcbComponentKind.RESISTOR -> {
+                    // Dark ceramic resistor body in center between the two exposed ENIG pads
+                    val bodyHw = if (c.vertical) hw * 0.85f else hw * 0.54f
+                    val bodyHh = if (c.vertical) hh * 0.54f else hh * 0.85f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.6f, cornerR * 0.6f, pcbFillPaint)
+                    pcbSilkPaint.color = epoxyEdge
+                    pcbSilkPaint.strokeWidth = strokeW * 0.85f
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.6f, cornerR * 0.6f, pcbSilkPaint)
+                    // Value stripe across body
+                    pcbFillPaint.color = metalSilver
+                    if (c.vertical) {
+                        canvas.drawRect(cx - bodyHw * 0.8f, cy - strokeW, cx + bodyHw * 0.8f, cy + strokeW, pcbFillPaint)
+                    } else {
+                        canvas.drawRect(cx - strokeW, cy - bodyHh * 0.8f, cx + strokeW, cy + bodyHh * 0.8f, pcbFillPaint)
+                    }
+                }
+                PcbComponentKind.CAP_MLCC -> {
+                    // Warm ochre/gold ceramic capacitor body
+                    val bodyHw = if (c.vertical) hw * 0.85f else hw * 0.56f
+                    val bodyHh = if (c.vertical) hh * 0.56f else hh * 0.85f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = mlccDark
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.6f, cornerR * 0.6f, pcbFillPaint)
+                    pcbPadRect.inset(strokeW * 0.9f, strokeW * 0.9f)
+                    pcbFillPaint.color = mlccBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.4f, cornerR * 0.4f, pcbFillPaint)
+                }
+                PcbComponentKind.CAP_ELECTRO -> {
+                    // Cylindrical aluminum electrolytic can with cathode polarity crescent & '+' mark
+                    val r = min(hw * 0.72f, hh * 0.88f)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawCircle(cx, cy, r, pcbFillPaint)
+                    pcbSilkPaint.color = metalSilver
+                    pcbSilkPaint.strokeWidth = strokeW * 1.1f
+                    canvas.drawCircle(cx, cy, r, pcbSilkPaint)
+                    // Negative polarity stripe on left/right side
+                    pcbFillPaint.color = metalSilver
+                    val stripeX = cx - c.side * r * 0.42f
+                    canvas.drawRect(stripeX - strokeW, cy - r * 0.72f, stripeX + strokeW, cy + r * 0.72f, pcbFillPaint)
+                    // Positive '+' cross on opposite side
+                    val plusX = cx + c.side * r * 0.42f
+                    val plusSize = r * 0.24f
+                    pcbSilkPaint.color = padCopperCol
+                    pcbSilkPaint.strokeWidth = strokeW * 0.85f
+                    canvas.drawLine(plusX - plusSize, cy, plusX + plusSize, cy, pcbSilkPaint)
+                    canvas.drawLine(plusX, cy - plusSize, plusX, cy + plusSize, pcbSilkPaint)
+                }
+                PcbComponentKind.INDUCTOR -> {
+                    // Shielded square ferrite power inductor with inner drum ring
+                    val bodyHw = hw * 0.70f
+                    val bodyHh = hh * 0.88f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 1.4f, cornerR * 1.4f, pcbFillPaint)
+                    pcbSilkPaint.color = epoxyEdge
+                    pcbSilkPaint.strokeWidth = strokeW
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 1.4f, cornerR * 1.4f, pcbSilkPaint)
+                    // Inner ferrite core & winding arcs
+                    val drumR = min(bodyHw, bodyHh) * 0.62f
+                    pcbSilkPaint.color = if (pulseHit > 0.2f) colors.pulseTrail else padCopperCol
+                    canvas.drawCircle(cx, cy, drumR, pcbSilkPaint)
+                    canvas.drawCircle(cx, cy, drumR * 0.48f, pcbSilkPaint)
+                }
+                PcbComponentKind.DIODE -> {
+                    // Schottky diode with crisp cathode band
+                    val bodyHw = hw * 0.56f
+                    val bodyHh = hh * 0.82f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.5f, cornerR * 0.5f, pcbFillPaint)
+                    pcbSilkPaint.color = epoxyEdge
+                    pcbSilkPaint.strokeWidth = strokeW * 0.85f
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.5f, cornerR * 0.5f, pcbSilkPaint)
+                    // Cathode band near one end
+                    pcbFillPaint.color = metalSilver
+                    val bandX = cx + c.side * bodyHw * 0.52f
+                    canvas.drawRect(bandX - strokeW * 1.1f, cy - bodyHh * 0.85f, bandX + strokeW * 1.1f, cy + bodyHh * 0.85f, pcbFillPaint)
+                }
+                PcbComponentKind.LED_SMD -> {
+                    // Glowing 3535/0805 SMD LED reacting to spectrum & energy pulses!
+                    val bodyHw = if (c.vertical) hw * 0.86f else hw * 0.58f
+                    val bodyHh = if (c.vertical) hh * 0.58f else hh * 0.86f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = SpectralRecipe.lerpColor(colors.rootMid, colors.trunkRimWarm, 0.25f)
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.7f, cornerR * 0.7f, pcbFillPaint)
+
+                    val blink = if (config.lightsEnabled) {
+                        (sin(animElapsed * 1.45 + c.phase).toFloat() * 0.5f + 0.5f) * vitality
+                    } else {
+                        0.55f * vitality
+                    }
+                    val ledLevel = max(blink * 0.8f, pulseHit)
+                    val ledColor = if (pulseHit > 0.25f) {
+                        colors.pulseCore
+                    } else {
+                        SpectralRecipe.lerpColor(colors.lightMid, colors.warmOrbCore, 0.45f)
+                    }
+                    val dieR = min(bodyHw, bodyHh) * 0.78f
+                    pcbFillPaint.color = SpectralRecipe.withAlpha(ledColor, (55f + ledLevel * 95f).roundToInt().coerceIn(0, 160))
+                    canvas.drawCircle(cx, cy, dieR * 2.1f, pcbFillPaint)
+                    pcbFillPaint.color = SpectralRecipe.lerpColor(colors.lightDim, ledColor, (0.45f + ledLevel * 0.55f).coerceIn(0f, 1f))
+                    canvas.drawCircle(cx, cy, dieR, pcbFillPaint)
+                }
+                PcbComponentKind.TRANSISTOR -> {
+                    // SOT-23 3-terminal epoxy package
+                    val bodyHw = hw * 0.82f
+                    val bodyHh = hh * 0.56f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.6f, cornerR * 0.6f, pcbFillPaint)
+                    pcbSilkPaint.color = epoxyEdge
+                    pcbSilkPaint.strokeWidth = strokeW * 0.85f
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.6f, cornerR * 0.6f, pcbSilkPaint)
+                    pcbFillPaint.color = padCopperCol
+                    canvas.drawCircle(cx - bodyHw * 0.55f, cy - bodyHh * 0.35f, strokeW * 1.1f, pcbFillPaint)
+                }
+                PcbComponentKind.CRYSTAL -> {
+                    // Metallic crystal oscillator can with inner quartz bar
+                    val bodyHw = hw * 0.84f
+                    val bodyHh = hh * 0.84f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = SpectralRecipe.lerpColor(epoxyBody, metalSilver, 0.38f)
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 1.1f, cornerR * 1.1f, pcbFillPaint)
+                    pcbSilkPaint.color = metalSilver
+                    pcbSilkPaint.strokeWidth = strokeW
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 1.1f, cornerR * 1.1f, pcbSilkPaint)
+                    pcbSilkPaint.strokeWidth = strokeW * 0.85f
+                    canvas.drawRect(cx - bodyHw * 0.42f, cy - bodyHh * 0.38f, cx + bodyHw * 0.42f, cy + bodyHh * 0.38f, pcbSilkPaint)
+                }
+                PcbComponentKind.SWITCH_TACT -> {
+                    // 4-pad SMD tactile switch with central circular actuator button
+                    val bodyHw = hw * 0.82f
+                    val bodyHh = hh * 0.84f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.7f, cornerR * 0.7f, pcbFillPaint)
+                    pcbSilkPaint.color = epoxyEdge
+                    pcbSilkPaint.strokeWidth = strokeW
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.7f, cornerR * 0.7f, pcbSilkPaint)
+                    val btnR = min(bodyHw, bodyHh) * 0.52f
+                    pcbFillPaint.color = metalSilver
+                    canvas.drawCircle(cx, cy, btnR, pcbFillPaint)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawCircle(cx, cy, btnR * 0.55f, pcbFillPaint)
+                }
+                PcbComponentKind.TRIM_POT -> {
+                    // Trimmer potentiometer with cross-slot rotor
+                    val bodyHw = hw * 0.76f
+                    val bodyHh = hh * 0.82f
+                    pcbPadRect.set(cx - bodyHw, cy - bodyHh, cx + bodyHw, cy + bodyHh)
+                    pcbFillPaint.color = SpectralRecipe.lerpColor(epoxyBody, colors.rootMid, 0.30f)
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.6f, cornerR * 0.6f, pcbFillPaint)
+                    val rotorR = min(bodyHw, bodyHh) * 0.68f
+                    pcbSilkPaint.color = metalSilver
+                    pcbSilkPaint.strokeWidth = strokeW
+                    canvas.drawCircle(cx, cy, rotorR, pcbSilkPaint)
+                    val slot = rotorR * 0.55f
+                    canvas.drawLine(cx - slot, cy, cx + slot, cy, pcbSilkPaint)
+                    canvas.drawLine(cx, cy - slot, cx, cy + slot, pcbSilkPaint)
+                }
+                PcbComponentKind.PIN_HEADER -> {
+                    // 1x4 through-hole header: black shroud + bright gold square/round pin tips
+                    val pitch = 1.02f * cellH
+                    val pins = 4
+                    pcbPadRect.set(cx - hw * 0.85f, cy - hh * 0.92f, cx + hw * 0.85f, cy + hh * 0.92f)
+                    pcbFillPaint.color = epoxyBody
+                    canvas.drawRoundRect(pcbPadRect, cornerR * 0.5f, cornerR * 0.5f, pcbFillPaint)
+                    pcbFillPaint.color = padCopperCol
+                    val pinR = (cellW * 0.16f).coerceAtLeast(2.0f)
+                    for (p in 0 until pins) {
+                        val py = cy - (pins - 1) * pitch * 0.5f + p * pitch
+                        canvas.drawRect(cx - pinR, py - pinR, cx + pinR, py + pinR, pcbFillPaint)
+                    }
+                }
+                PcbComponentKind.TEST_POINT -> {
+                    // Two circular ENIG test point pads with silkscreen ring
+                    val spacing = hh * 0.48f
+                    val tpR = (cellW * 0.28f).coerceAtLeast(3.0f)
+                    for (dy in floatArrayOf(-spacing, spacing)) {
+                        pcbSilkPaint.color = colors.rootMid
+                        pcbSilkPaint.strokeWidth = strokeW * 0.8f
+                        canvas.drawCircle(cx, cy + dy, tpR * 1.45f, pcbSilkPaint)
+                        pcbFillPaint.color = if (pulseHit > 0.2f) colors.pulseCore else padCopperCol
+                        canvas.drawCircle(cx, cy + dy, tpR, pcbFillPaint)
+                    }
+                }
+            }
         }
     }
 

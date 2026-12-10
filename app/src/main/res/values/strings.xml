@@ -5,12 +5,16 @@
     <string name="settings_hide_button">Instellingen ▾</string>
     <string name="set_wallpaper_button">Achtergrond instellen</string>
     <string name="done_button">Gereed</string>
+    <string name="plant_default">Plant: Klimranken</string>
+    <string name="plant_button_fmt">Plant: %1$s</string>
     <string name="spectrum_default">Spectrum: Auto (24u)</string>
     <string name="spectrum_button_fmt">Spectrum: %1$s</string>
     <string name="setting_speed_title">Animatiesnelheid</string>
     <string name="setting_speed_default">1.0x</string>
     <string name="setting_lights_title">Hoeveelheid lampjes</string>
     <string name="setting_lights_default">14</string>
+    <string name="setting_components_title">Hoeveelheid componenten</string>
+    <string name="setting_components_default">12</string>
     <string name="setting_wind_toggle">Wind &amp; bladbeweging</string>
     <string name="setting_lights_anim_toggle">Zwevende &amp; pulserende lampjes</string>
     <string name="setting_growth_toggle">Dagelijkse groeidynamiek</string>
