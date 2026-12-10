@@ -114,9 +114,10 @@ class KettenAsciiScene {
     private var woodLit = 0
     private var woodHigh = 0
 
-    // Cached clock/date formatting (zero per-frame allocations)
-    private val clockFormat = SimpleDateFormat("HH:mm", Locale.forLanguageTag("nl-NL"))
-    private val dateFormat = SimpleDateFormat("EEE d MMM", Locale.forLanguageTag("nl-NL"))
+    // Cached clock/date formatting (zero per-frame allocations; follows system locale)
+    private var cachedLocale: Locale = Locale.getDefault()
+    private var clockFormat = SimpleDateFormat("HH:mm", cachedLocale)
+    private var dateFormat = SimpleDateFormat("EEE d MMM", cachedLocale)
     private val reusableDate = Date()
     private var lastClockCheckMs: Long = 0L
     private var cachedTimeText: String = "00:00"
@@ -5189,11 +5190,17 @@ class KettenAsciiScene {
         val now = System.currentTimeMillis()
         if (!force && now - lastClockCheckMs < 1000L) return
         lastClockCheckMs = now
+        val currentLocale = Locale.getDefault()
+        if (currentLocale != cachedLocale) {
+            cachedLocale = currentLocale
+            clockFormat = SimpleDateFormat("HH:mm", currentLocale)
+            dateFormat = SimpleDateFormat("EEE d MMM", currentLocale)
+        }
         reusableDate.time = now
         cachedTimeText = clockFormat.format(reusableDate)
         cachedDateText = dateFormat.format(reusableDate)
             .replace(".", "")
-            .lowercase(Locale.forLanguageTag("nl-NL"))
+            .lowercase(currentLocale)
     }
 
     private fun seedAmbientSpores() {

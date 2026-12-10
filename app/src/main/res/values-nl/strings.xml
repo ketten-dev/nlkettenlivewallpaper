@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">Ketten Live Wallpaper</string>
+    <string name="wallpaper_description">Organic Hardware — 3D ASCII stammen, groeiende wortels op een vector-PCB, pulserende groeilichtjes en gyroscoop-diepte op AMOLED-zwart.</string>
+    <string name="settings_show_button">Instellingen ▴</string>
+    <string name="settings_hide_button">Instellingen ▾</string>
+    <string name="set_wallpaper_button">Achtergrond instellen</string>
+    <string name="done_button">Gereed</string>
+    <string name="plant_default">Plant: Klimranken</string>
+    <string name="plant_button_fmt">Plant: %1$s</string>
+    <string name="plant_style_vines">Klimranken</string>
+    <string name="plant_style_banana">Bananenplant</string>
+    <string name="spectrum_default">Spectrum: Auto (24u)</string>
+    <string name="spectrum_button_fmt">Spectrum: %1$s</string>
+    <string name="spectrum_auto">Auto (24u)</string>
+    <string name="spectrum_dawn">Ochtend</string>
+    <string name="spectrum_day">Dag</string>
+    <string name="spectrum_dusk">Avond</string>
+    <string name="spectrum_night">Nacht</string>
+    <string name="growth_phase_morning">Ochtend (rustig)</string>
+    <string name="growth_phase_day">Overdag (groei)</string>
+    <string name="growth_phase_evening">Avondpiek (vol)</string>
+    <string name="growth_phase_night">Nacht (afbouw)</string>
+    <string name="setting_speed_title">Animatiesnelheid</string>
+    <string name="setting_speed_default">1.0x</string>
+    <string name="setting_lights_title">Hoeveelheid lampjes</string>
+    <string name="setting_lights_default">14</string>
+    <string name="setting_components_title">Hoeveelheid componenten</string>
+    <string name="setting_components_default">12</string>
+    <string name="setting_wind_toggle">Wind &amp; bladbeweging</string>
+    <string name="setting_lights_anim_toggle">Zwevende &amp; pulserende lampjes</string>
+    <string name="setting_growth_toggle">Dagelijkse groeidynamiek</string>
+    <string name="setting_system_time_toggle">Systeemtijd volgen</string>
+    <string name="setting_time_sim_title">Tijd-simulatie</string>
+    <string name="time_sim_system_active">Systeemtijd actief</string>
+    <string name="wallpaper_picker_fallback_error">Open Instellingen &gt; Achtergrond en stijl &gt; Live-achtergronden om Ketten te kiezen.</string>
+</resources>

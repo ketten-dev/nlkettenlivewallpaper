@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.content.ContextCompat
 
 /**
  * Interactive fullscreen preview of [KettenAsciiScene] inside [MainActivity].
@@ -174,10 +175,11 @@ class KettenPreviewView @JvmOverloads constructor(
 
     private fun refreshBatteryState() {
         try {
-            val intent = context.registerReceiver(
+            val intent = ContextCompat.registerReceiver(
+                context,
                 null,
                 IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-                Context.RECEIVER_NOT_EXPORTED,
+                ContextCompat.RECEIVER_NOT_EXPORTED,
             ) ?: return
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)

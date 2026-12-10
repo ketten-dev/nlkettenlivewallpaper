@@ -2,11 +2,12 @@ package nl.ketten.livewallpaper
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 
-enum class PlantStyle(val prefValue: String, val label: String) {
-    VINES("vines", "Klimranken"),
-    BANANA("banana", "Bananenplant");
+enum class PlantStyle(val prefValue: String, @get:StringRes val labelRes: Int) {
+    VINES("vines", R.string.plant_style_vines),
+    BANANA("banana", R.string.plant_style_banana);
 
     fun next(): PlantStyle {
         val values = entries

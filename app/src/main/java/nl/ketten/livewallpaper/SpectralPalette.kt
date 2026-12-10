@@ -1,17 +1,18 @@
 package nl.ketten.livewallpaper
 
 import android.graphics.Color
+import androidx.annotation.StringRes
 import java.util.Calendar
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-enum class SpectrumMode(val prefValue: String, val label: String, val fixedHour: Float?) {
-    AUTO("auto", "Auto (24u)", null),
-    DAWN("dawn", "Ochtend", 7.5f),
-    DAY("day", "Dag", 13.0f),
-    DUSK("dusk", "Avond", 19.5f),
-    NIGHT("night", "Nacht", 1.5f);
+enum class SpectrumMode(val prefValue: String, @get:StringRes val labelRes: Int, val fixedHour: Float?) {
+    AUTO("auto", R.string.spectrum_auto, null),
+    DAWN("dawn", R.string.spectrum_dawn, 7.5f),
+    DAY("day", R.string.spectrum_day, 13.0f),
+    DUSK("dusk", R.string.spectrum_dusk, 19.5f),
+    NIGHT("night", R.string.spectrum_night, 1.5f);
 
     fun next(): SpectrumMode {
         val values = entries
@@ -314,13 +315,14 @@ object SpectralRecipe {
         }
     }
 
-    fun growthPhaseLabel(rawHour: Float): String {
+    @StringRes
+    fun growthPhaseLabelRes(rawHour: Float): Int {
         val h = normalizeHour(rawHour)
         return when {
-            h in 6.0f..9.0f -> "Ochtend (rustig)"
-            h in 9.0f..18.0f -> "Overdag (groei)"
-            h in 18.0f..23.0f -> "Avondpiek (vol)"
-            else -> "Nacht (afbouw)"
+            h in 6.0f..9.0f -> R.string.growth_phase_morning
+            h in 9.0f..18.0f -> R.string.growth_phase_day
+            h in 18.0f..23.0f -> R.string.growth_phase_evening
+            else -> R.string.growth_phase_night
         }
     }
 
