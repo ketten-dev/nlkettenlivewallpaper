@@ -115,6 +115,45 @@
                     app:trackColorActive="#D92677"
                     app:trackColorInactive="#33D92677" />
 
+                <!-- 2b. Electrotechnical Component Count -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="monospace"
+                        android:text="@string/setting_components_title"
+                        android:textColor="#C2F2CE"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tvComponentsValue"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="@string/setting_components_default"
+                        android:textColor="#FFD88C"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderComponents"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:stepSize="1.0"
+                    android:value="12.0"
+                    android:valueFrom="0.0"
+                    android:valueTo="24.0"
+                    app:thumbColor="#FFD88C"
+                    app:trackColorActive="#C9963B"
+                    app:trackColorInactive="#33C9963B" />
+
                 <!-- 3. Animation Toggles -->
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchWind"
@@ -206,6 +245,23 @@
                     app:thumbColor="#FFD88C"
                     app:trackColorActive="#C9963B"
                     app:trackColorInactive="#33C9963B" />
+
+                <!-- Plant Style Button -->
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPlant"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="monospace"
+                    android:text="@string/plant_default"
+                    android:textAllCaps="false"
+                    android:textColor="#C2F2CE"
+                    android:textSize="13sp"
+                    app:backgroundTint="#8006140A"
+                    app:cornerRadius="16dp"
+                    app:strokeColor="#6658A867"
+                    app:strokeWidth="1dp" />
 
                 <!-- Spectrum Preset Button -->
                 <com.google.android.material.button.MaterialButton
