@@ -137,7 +137,13 @@ Belangrijkste functies
 
 ## 5. Create Upload Keystore & Build Signed `.aab`
 
-Run these commands once in PowerShell from `C:\Users\Rien\Documents\Ketten\LiveWallpaper` (keep `ketten-upload.jks` and `keystore.properties` backed up safely **outside git**):
+The fastest way is the interactive helper script (generates `ketten-upload.jks` & `keystore.properties` once outside git, runs tests + lint, builds `app-release.aab`, and verifies the signature with `jarsigner`):
+
+```powershell
+.\scripts\build-play-release.ps1
+```
+
+Or run the commands manually from `C:\Users\Rien\Documents\Ketten\LiveWallpaper` (keep `ketten-upload.jks` and `keystore.properties` backed up safely **outside git**):
 
 ```powershell
 # 1. Generate your upload keystore (choose a strong password when prompted)
@@ -156,3 +162,27 @@ notepad keystore.properties
 
 Your uploadable bundle will be created at:
 `app\build\outputs\bundle\release\app-release.aab`
+
+---
+
+## 6. Step-by-Step Google Play Go-Live Runbook (once ID verification completes)
+
+1. **Create App (`App maken`):**
+   - App name: `Ketten Live Wallpaper`
+   - Default language: `English (United States)` *(or `en-GB`)*
+   - App or game: `App` · Free or paid: `Free`
+   - Confirm Developer Program Policies & US export laws → **Create app**.
+2. **Complete Dashboard "Set up your app" tasks (`Je app instellen`):**
+   - **Privacy policy:** `https://github.com/ketten-dev/nlkettenlivewallpaper/blob/main/docs/PRIVACY_POLICY.md`
+   - **App access, Ads, Content rating, Target audience, Data safety:** use Section 4 above.
+   - **Store settings (`Winkelinstellingen`):** Category `Personalization`, email `info@ketten.nl`, website `https://ketten.nl`.
+3. **Main store listing (`Hoofd-winkelvermelding`):**
+   - Paste English texts from Section 2.
+   - Click **Manage translations → Add Dutch (`nl-NL`)** and paste Dutch texts from Section 3.
+   - Upload `docs/play-store/app-icon-512.png`, `docs/play-store/feature-graphic-1024x500.png`, and your 2–4 phone screenshots.
+4. **Upload signed bundle (`Interne test` → `Productie`):**
+   - Go to **Testing → Internal testing → Create new release**.
+   - Accept **Play App Signing** (recommended by Google).
+   - Upload `app\build\outputs\bundle\release\app-release.aab`, paste the `v1.7.0` release notes, and roll out to internal testing to verify installation via Play Store.
+   - **Personal account note:** If your account is a *personal* developer account (not an organization account with D-U-N-S), run a **Closed test** with at least 12 opted-in testers for 14 days before applying for Production access.
+   - **Organization account:** Promote directly from Internal testing to **Production** and submit for review.
