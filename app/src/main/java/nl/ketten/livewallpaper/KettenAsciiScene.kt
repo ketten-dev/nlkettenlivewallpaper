@@ -6472,11 +6472,10 @@ class KettenAsciiScene {
             putCell(tagX + i, tagY, tagline[i], tagCol, 0)
         }
 
-        // Single clean info line: Time · Date (or SIM) · Battery%
+        // Single clean info line: Time · Date · Battery%
         val pct = (batteryLevel * 100f).roundToInt()
         val chgMark = if (isCharging) "+" else ""
-        val dateOrSim = if (config.useSystemTime) cachedDateText else "sim"
-        val infoLine = "$cachedTimeText · $dateOrSim · $pct%$chgMark"
+        val infoLine = "$cachedTimeText · $cachedDateText · $pct%$chgMark"
         val infoY = tagY + 2
         val infoX = ((cols - infoLine.length) * 0.5f + parallax).roundToInt()
         val timeEnd = cachedTimeText.length
@@ -6691,12 +6690,6 @@ class KettenAsciiScene {
     // -------------------------------------------------------------------------
 
     private fun refreshClockText(force: Boolean) {
-        if (!config.useSystemTime) {
-            val h = (config.simulatedMinutes / 60).coerceIn(0, 23)
-            val m = (config.simulatedMinutes % 60).coerceIn(0, 59)
-            cachedTimeText = String.format(Locale.US, "%02d:%02d", h, m)
-            return
-        }
         val now = System.currentTimeMillis()
         if (!force && now - lastClockCheckMs < 1000L) return
         lastClockCheckMs = now
@@ -6707,10 +6700,16 @@ class KettenAsciiScene {
             dateFormat = SimpleDateFormat("EEE d MMM", currentLocale)
         }
         reusableDate.time = now
-        cachedTimeText = clockFormat.format(reusableDate)
         cachedDateText = dateFormat.format(reusableDate)
             .replace(".", "")
             .lowercase(currentLocale)
+        if (!config.useSystemTime) {
+            val h = (config.simulatedMinutes / 60).coerceIn(0, 23)
+            val m = (config.simulatedMinutes % 60).coerceIn(0, 59)
+            cachedTimeText = String.format(Locale.US, "%02d:%02d", h, m)
+        } else {
+            cachedTimeText = clockFormat.format(reusableDate)
+        }
     }
 
     private fun seedAmbientSpores() {

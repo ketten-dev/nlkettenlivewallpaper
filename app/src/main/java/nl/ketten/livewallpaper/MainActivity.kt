@@ -90,10 +90,11 @@ class MainActivity : AppCompatActivity() {
         // Open settings expanded immediately when launched via wallpaper picker Settings button
         val launchedFromPicker = intent?.action == Intent.ACTION_APPLICATION_PREFERENCES ||
             intent?.categories?.contains(Intent.CATEGORY_LAUNCHER) != true
-        settingsScroll.isVisible = launchedFromPicker && controlsContainer.isVisible
+        val forceOpenSettings = intent?.getBooleanExtra("demo_open_settings", false) == true
+        settingsScroll.isVisible = (launchedFromPicker || forceOpenSettings) && controlsContainer.isVisible
         updateToggleSettingsButton()
 
-        if (launchedFromPicker) {
+        if (launchedFromPicker && !forceOpenSettings) {
             btnSetWallpaper.setText(R.string.done_button)
         }
 
@@ -103,8 +104,25 @@ class MainActivity : AppCompatActivity() {
             config = config.copy(plantStyle = PlantStyle.fromPref(plantArg))
             hasDemoOverride = true
         }
+        intent?.getStringExtra("demo_spectrum")?.let { specArg ->
+            config = config.copy(spectrumMode = SpectrumMode.fromPref(specArg))
+            hasDemoOverride = true
+        }
         intent?.getIntExtra("demo_minutes", -1)?.takeIf { it >= 0 }?.let { mins ->
             config = config.copy(useSystemTime = false, simulatedMinutes = mins)
+            hasDemoOverride = true
+        }
+        intent?.getIntExtra("demo_components", -1)?.takeIf { it >= 0 }?.let { comps ->
+            config = config.copy(
+                componentCount = comps.coerceIn(WallpaperPrefs.MIN_COMPONENTS, WallpaperPrefs.MAX_COMPONENTS),
+            )
+            hasDemoOverride = true
+        }
+        intent?.getIntExtra("demo_lights", -1)?.takeIf { it >= 0 }?.let { lights ->
+            config = config.copy(
+                lightsEnabled = lights > 0,
+                lightCount = lights.coerceIn(WallpaperPrefs.MIN_LIGHTS, WallpaperPrefs.MAX_LIGHTS),
+            )
             hasDemoOverride = true
         }
         bindUiFromConfig()
@@ -113,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             previewView.applyConfig(config)
         }
-        setupListeners(launchedFromPicker)
+        setupListeners(launchedFromPicker && !forceOpenSettings)
     }
 
     private fun bindUiFromConfig() {

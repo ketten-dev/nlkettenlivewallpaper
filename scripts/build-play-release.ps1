@@ -3,19 +3,71 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+function Get-JavaMajorVersion {
+    param([string]$JavaExe)
+    if (-not (Test-Path $JavaExe)) { return 0 }
+    $verOut = & cmd /c "`"$JavaExe`" -version 2>&1"
+    $firstLine = ($verOut | Select-Object -First 1) -as [string]
+    if ($firstLine -match '"(\d+)(?:\.(\d+))?') {
+        $major = [int]$Matches[1]
+        if ($major -eq 1 -and $Matches[2]) { return [int]$Matches[2] }
+        return $major
+    }
+    return 0
+}
+
+function Find-GradleJavaHome {
+    $candidates = @()
+    if ($env:JAVA_HOME) { $candidates += $env:JAVA_HOME }
+    $candidates += @(
+        "C:\Program Files\Android\Android Studio\jbr"
+        "$env:LOCALAPPDATA\Programs\Android Studio\jbr"
+    )
+    foreach ($root in @("C:\Program Files\Microsoft", "C:\Program Files\Eclipse Adoptium", "C:\Program Files\Java")) {
+        if (Test-Path $root) {
+            $candidates += (Get-ChildItem -Path $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { $_.FullName })
+        }
+    }
+
+    foreach ($dir in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+        $javaExe = Join-Path $dir "bin\java.exe"
+        if ((Get-JavaMajorVersion $javaExe) -ge 17) {
+            return $dir
+        }
+    }
+    throw "No JDK 17+ found for Gradle (AGP 9 requires JDK 17+). Install Android Studio or set JAVA_HOME to a JDK 17+."
+}
+
+function Escape-JavaProperty {
+    param([string]$Value)
+    $escaped = $Value.Replace('\', '\\').Replace(':', '\:').Replace('=', '\=').Replace('#', '\#').Replace('!', '\!')
+    if ($escaped.StartsWith(' ')) {
+        $escaped = '\' + $escaped
+    }
+    return $escaped
+}
+
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$prevJavaHome = $env:JAVA_HOME
 Push-Location $repoRoot
 try {
     $keystoreFile = Join-Path $repoRoot "ketten-upload.jks"
     $propsFile = Join-Path $repoRoot "keystore.properties"
 
-    $keytool = (Get-Command keytool -ErrorAction SilentlyContinue).Source
-    if (-not $keytool) {
+    $gradleJavaHome = Find-GradleJavaHome
+    $env:JAVA_HOME = $gradleJavaHome
+    Write-Host "==> Using JDK for Gradle & signing: $gradleJavaHome" -ForegroundColor Cyan
+
+    $keytool = Join-Path $gradleJavaHome "bin\keytool.exe"
+    if (-not (Test-Path $keytool)) {
+        $keytool = (Get-Command keytool -ErrorAction SilentlyContinue).Source
+    }
+    if (-not $keytool -or -not (Test-Path $keytool)) {
         $jdkKeytool = "C:\Program Files\Microsoft\jdk-11.0.27.6-hotspot\bin\keytool.exe"
         if (Test-Path $jdkKeytool) { $keytool = $jdkKeytool }
     }
     if (-not $keytool) {
-        throw "keytool.exe not found in PATH or Microsoft JDK 11."
+        throw "keytool.exe not found in JDK or PATH."
     }
 
     $jarsigner = Join-Path (Split-Path -Parent $keytool) "jarsigner.exe"
@@ -40,11 +92,12 @@ try {
             -dname "CN=Ketten, O=Ketten, C=NL"
         if ($LASTEXITCODE -ne 0) { throw "keytool failed with exit code $LASTEXITCODE" }
 
+        $escapedPass = Escape-JavaProperty $pass1
         @(
             "storeFile=ketten-upload.jks"
-            "storePassword=$pass1"
+            "storePassword=$escapedPass"
             "keyAlias=ketten-upload"
-            "keyPassword=$pass1"
+            "keyPassword=$escapedPass"
         ) | Set-Content -Path $propsFile -Encoding ASCII
         Write-Host "==> Wrote keystore.properties (ignored by git)." -ForegroundColor Green
     } elseif (-not (Test-Path $propsFile)) {
@@ -73,5 +126,6 @@ try {
     Write-Host "READY FOR GOOGLE PLAY!" -ForegroundColor Green
     Write-Host "Signed AAB: $aabPath ($sizeMb MB)" -ForegroundColor Cyan
 } finally {
+    $env:JAVA_HOME = $prevJavaHome
     Pop-Location
 }
