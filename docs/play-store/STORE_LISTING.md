@@ -8,7 +8,7 @@ All ready-to-paste texts, graphic specs, and questionnaire answers for Google Pl
 
 | Play Console Field | File / Value | Specs |
 |---|---|---|
-| **Developer icon (`Ontwikkelaarsicoon`)** | `app-icon-512.png` | `512 × 512` px PNG (80 KB, max 1 MB) |
+| **Developer icon (`Ontwikkelaarsicoon`)** | `developer-icon-512.png` | `512 × 512` px PNG (94 KB, max 1 MB — Ketten gouden schakel) |
 | **Header image (`Afbeelding voor kop`)** | `developer-header-4096x2304.jpg` | `4096 × 2304` px JPEG (876 KB, max 1 MB) |
 | **Website** | `https://ketten.nl` | — |
 
@@ -125,7 +125,7 @@ Belangrijkste functies
 | **Free or paid** | Free |
 | **Category** | Personalization (`Personalisatie`) |
 | **Tags** | Live wallpaper, AMOLED, Minimalist, Nature / Plants, Sci-Fi / Tech |
-| **Privacy policy URL** | `https://github.com/ketten-dev/nlkettenlivewallpaper/blob/main/docs/PRIVACY_POLICY.md` *(after merging PR #3, or host on `ketten.nl`)* |
+| **Privacy policy URL** | `https://ketten.nl/wallpaper/privacy` *(of backup op GitHub: `https://github.com/ketten-dev/nlkettenlivewallpaper/blob/main/docs/PRIVACY_POLICY.md`)* |
 | **App access** | All functionality is available without special access (no login required) |
 | **Ads** | No, my app does not contain ads |
 | **Content rating (IARC)** | No violence, no user interaction, no location sharing, no purchases → **PEGI 3 / Everyone** |
@@ -174,7 +174,7 @@ Your uploadable bundle will be created at:
    - App or game: `App` · Free or paid: `Free`
    - Confirm Developer Program Policies & US export laws → **Create app**.
 2. **Complete Dashboard "Set up your app" tasks (`Je app instellen`):**
-   - **Privacy policy:** `https://github.com/ketten-dev/nlkettenlivewallpaper/blob/main/docs/PRIVACY_POLICY.md`
+   - **Privacy policy:** `https://ketten.nl/wallpaper/privacy`
    - **App access, Ads, Content rating, Target audience, Data safety:** use Section 4 above.
    - **Store settings (`Winkelinstellingen`):** Category `Personalization`, email `info@ketten.nl`, website `https://ketten.nl`.
 3. **Main store listing (`Hoofd-winkelvermelding`):**
