@@ -32,11 +32,12 @@ Ketten — Organic Hardware. Wij combineren elektronica, planten en minimalistis
 | **Feature graphic** | `feature-graphic-1024x500.png` | `1024 × 500` px PNG (max 15 MB) |
 | **Phone screenshots** *(min. 2, recommended 4)* | Capture directly on your Android phone (`Power + Vol Down`) | 9:16 / 9:20 portrait PNG/JPEG, min 320 px, max 3840 px |
 
-### Recommended 4 Phone Screenshots
+### Recommended Phone Screenshots (pick 4–6)
 1. **Climbing Vines (Evening / Dusk 660nm):** full canopy + glowing lights + PCB.
 2. **Banana Plant (Full size):** twin half banana trees framing the 3D `KETTEN` logo.
-3. **PCB Substrate Detail (20–24 components):** close look at ICs, inductors, glowing SMD LEDs, capacitors, resistors & copper-to-root grafts.
-4. **Live Settings Panel open:** showing Plant selector, Component count slider, Light count slider, Speed, and 24h Time simulation.
+3. **Bamboo / Fern / Biolum Fungi:** showcase the additional botanical styles (e.g. unfurling fern fiddleheads or glowing bioluminescent mushrooms).
+4. **PCB Substrate Detail (20–24 components):** close look at ICs, inductors, glowing SMD LEDs, capacitors, resistors & copper-to-root grafts.
+5. **Live Settings Panel open:** showing Plant selector (5 styles), Component count slider, Light count slider, Speed, and 24h Time simulation.
 
 ---
 
@@ -59,7 +60,7 @@ Ketten Live Wallpaper — Organic Hardware brings a living 3D ASCII ecosystem to
 Watch organic flora sprout directly out of a precision-routed circuit board. Throughout the 24-hour day, plants grow smoothly from calm morning shoots into a lush evening canopy, illuminated by spectral grow lights and travelling energy pulses from the USB-C root nexus.
 
 Key Features
-• Two Plant Styles: Choose between classic Climbing Vines with 3D cylindrical bark trunks and hanging twigs, or twin Half Banana Plants with broad, arching tropical fronds that frame the center logo cleanly.
+• Five Plant Styles: Switch live between Climbing Vines with 3D cylindrical bark trunks, twin Half Banana Plants with broad tropical fronds, segmented Bamboo stalks, unfurling Fern fiddleheads, and glowing Bioluminescent Fungi — all framing the center logo cleanly.
 • Interactive Vector PCB Substrate: The lower quarter is a crisp, wind-stable circuit board with 45-degree routed copper traces, plated vias, and up to 24 configurable electrotechnical components (SOIC & QFN ICs, shielded power inductors, glowing SMD LEDs, electrolytic & MLCC capacitors, resistors, Schottky diodes, SOT-23 transistors, crystal oscillator, tactile switch, trimmer pot, pin header, and test points).
 • 3D Volumetric KETTEN Logo: Sub-pixel smooth extruded ASCII logo reacting to phone tilt (gyroscope/gravity sensor), home screen swipe, and touch ripples.
 • 24-Hour Spectral Recipe & Daily Growth Cycle: Colors shift seamlessly between Dawn (480nm), Day (Full-Spec), Dusk (660nm), and Night (Biolum) — or pick a fixed spectrum and scrub the 24-hour time simulator.
@@ -70,7 +71,7 @@ Key Features
 
 ### Release notes (`v1.7.0`)
 ```text
-• New Banana Plant style: twin half banana trees growing cleanly past the center logo
+• 4 new plant styles: Banana Plant (twin half trees), Bamboo, unfurling Fern fiddleheads, and Biolum Fungi
 • 24 configurable PCB components (ICs, inductors, glowing SMD LEDs, capacitors, resistors & more) with a live slider
 • Automatic English & Dutch localization following your system language
 • Expanded compatibility to Android 8.0+
@@ -97,7 +98,7 @@ Ketten Live Wallpaper — Organic Hardware brengt een levend 3D ASCII-ecosysteem
 Zie organische planten rechtstreeks uit een strak geroute printplaat groeien. Gedurende de 24-uurs cyclus ontwikkelt de begroeiing zich vloeiend van rustige ochtendscheuten tot een volle avondkruin, verlicht door spectrale groeilichtjes en energiepulsen vanuit de USB-C-nexus onderaan.
 
 Belangrijkste functies
-• Twee plantstijlen: Kies tussen klassieke Klimranken met 3D-cilindrische stammen en hangende twijgen, of aan beide zijden een halve Bananenplant met brede, gebogen bladeren die netjes langs het logo groeien.
+• Vijf plantstijlen: Wissel direct tussen klassieke Klimranken met 3D-cilindrische stammen, aan beide zijden een halve Bananenplant met brede bladeren, gesegmenteerde Bamboe, uitrollende Varens en bioluminescente Paddenstoelen — allemaal netjes rond het logo gegroeid.
 • Interactief Vector-PCB-substraat: Het onderste kwart is een strakke printplaat met 45°-koperbanen, geboorde via's en tot 24 instelbare elektrotechnische componenten via een slider (SOIC- & QFN-IC's, spoelen, oplichtende SMD-LED's, elco's, MLCC-condensatoren, weerstanden, Schottky-diodes, SOT-23 transistors, kristal, drukknop, trimmer, pinheader en testpoints).
 • 3D Volumetrisch KETTEN-logo: Vloeiend op sub-pixelniveau meebewegend op gyroscoop, homescreen-swipe en aanraking.
 • 24-uurs Spectral Recipe & Groeidynamiek: Automatische kleurverschuiving tussen Ochtend (480nm), Dag (Full-Spec), Avond (660nm) en Nacht (Biolum), of kies handmatig een spectrum en test elk tijdstip met de tijd-simulatieslider.
@@ -108,7 +109,7 @@ Belangrijkste functies
 
 ### Release notes (`v1.7.0`)
 ```text
-• Nieuwe Bananenplant-stijl: aan beide zijden een halve bananenboom die langs het logo groeit
+• 4 nieuwe plantstijlen: Bananenplant (halve bomen), Bamboe, uitrollende Varen en Paddenstoelen (Biolum Fungi)
 • Tot 24 elektrotechnische PCB-componenten (IC's, spoelen, oplichtende SMD-LED's, condensatoren, weerstanden e.a.) met live slider
 • Automatische Engels/Nederlands ondersteuning op basis van systeemtaal
 • Ondersteuning uitgebreid naar Android 8.0+
