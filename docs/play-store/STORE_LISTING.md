@@ -4,7 +4,27 @@ All ready-to-paste texts, graphic specs, and questionnaire answers for Google Pl
 
 ---
 
-## 1. Graphics Assets (in `docs/play-store/`)
+## 0. Play Developer Profile ("Play-ontwikkelaarsprofiel")
+
+| Play Console Field | File / Value | Specs |
+|---|---|---|
+| **Developer icon (`Ontwikkelaarsicoon`)** | `app-icon-512.png` | `512 × 512` px PNG (80 KB, max 1 MB) |
+| **Header image (`Afbeelding voor kop`)** | `developer-header-4096x2304.jpg` | `4096 × 2304` px JPEG (876 KB, max 1 MB) |
+| **Website** | `https://ketten.nl` | — |
+
+### Promotional text — English (`en-US` / default, max 140 chars — 121 chars)
+```text
+Ketten — Organic Hardware. Blending electronics, living plants, and minimalist AMOLED software with zero ads or tracking.
+```
+
+### Promotietekst — Nederlands (`nl-NL`, max 140 tekens — 130 tekens)
+```text
+Ketten — Organic Hardware. Wij combineren elektronica, planten en minimalistische AMOLED-software zonder advertenties of tracking.
+```
+
+---
+
+## 1. App Store Listing Graphics Assets (in `docs/play-store/`)
 
 | Play Console Field | File | Specs |
 |---|---|---|
