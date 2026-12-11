@@ -53,7 +53,7 @@ Je zou kunnen zeggen: **de syntax is 100% Kotlin/Android, maar het hart is nog s
    - Kies eventueel een kleurmodus met de knop **Spectrum** of pas de instellingen aan.
    - Tik op **Achtergrond instellen** → kies **Startscherm** (of **Start- en vergrendelscherm**).
 
-*(Minimale Android-versie: Android 15 / API 35+)*
+*(Minimale Android-versie: Android 8.0 / API 26+)*
 
 ---
 

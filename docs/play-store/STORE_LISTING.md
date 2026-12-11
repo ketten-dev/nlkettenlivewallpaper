@@ -1,0 +1,138 @@
+# Google Play Store Listing & Release Checklist — Ketten Live Wallpaper
+
+All ready-to-paste texts, graphic specs, and questionnaire answers for Google Play Console.
+
+---
+
+## 1. Graphics Assets (in `docs/play-store/`)
+
+| Play Console Field | File | Specs |
+|---|---|---|
+| **App icon** | `app-icon-512.png` | `512 × 512` px PNG (max 1 MB) |
+| **Feature graphic** | `feature-graphic-1024x500.png` | `1024 × 500` px PNG (max 15 MB) |
+| **Phone screenshots** *(min. 2, recommended 4)* | Capture directly on your Android phone (`Power + Vol Down`) | 9:16 / 9:20 portrait PNG/JPEG, min 320 px, max 3840 px |
+
+### Recommended 4 Phone Screenshots
+1. **Climbing Vines (Evening / Dusk 660nm):** full canopy + glowing lights + PCB.
+2. **Banana Plant (Full size):** twin half banana trees framing the 3D `KETTEN` logo.
+3. **PCB Substrate Detail (20–24 components):** close look at ICs, inductors, glowing SMD LEDs, capacitors, resistors & copper-to-root grafts.
+4. **Live Settings Panel open:** showing Plant selector, Component count slider, Light count slider, Speed, and 24h Time simulation.
+
+---
+
+## 2. Store Listing — English (Default: `en-US` / `en-GB`)
+
+### App name *(max 30 chars)*
+```text
+Ketten Live Wallpaper
+```
+
+### Short description *(max 80 chars — 73 chars)*
+```text
+3D ASCII live wallpaper on AMOLED black: living flora, PCB & grow lights.
+```
+
+### Full description *(max 4000 chars)*
+```text
+Ketten Live Wallpaper — Organic Hardware brings a living 3D ASCII ecosystem to your Android home screen, engineered for pure AMOLED black displays.
+
+Watch organic flora sprout directly out of a precision-routed circuit board. Throughout the 24-hour day, plants grow smoothly from calm morning shoots into a lush evening canopy, illuminated by spectral grow lights and travelling energy pulses from the USB-C root nexus.
+
+Key Features
+• Two Plant Styles: Choose between classic Climbing Vines with 3D cylindrical bark trunks and hanging twigs, or twin Half Banana Plants with broad, arching tropical fronds that frame the center logo cleanly.
+• Interactive Vector PCB Substrate: The lower quarter is a crisp, wind-stable circuit board with 45-degree routed copper traces, plated vias, and up to 24 configurable electrotechnical components (SOIC & QFN ICs, shielded power inductors, glowing SMD LEDs, electrolytic & MLCC capacitors, resistors, Schottky diodes, SOT-23 transistors, crystal oscillator, tactile switch, trimmer pot, pin header, and test points).
+• 3D Volumetric KETTEN Logo: Sub-pixel smooth extruded ASCII logo reacting to phone tilt (gyroscope/gravity sensor), home screen swipe, and touch ripples.
+• 24-Hour Spectral Recipe & Daily Growth Cycle: Colors shift seamlessly between Dawn (480nm), Day (Full-Spec), Dusk (660nm), and Night (Biolum) — or pick a fixed spectrum and scrub the 24-hour time simulator.
+• Battery & Charging Visualization: Plugging in your charger sends bioluminescent energy pulses from the USB-C nexus across the copper rails and up into the foliage.
+• AMOLED & Battery Friendly: Pure #000000 background, vsync-aligned adaptive frame pacing (15–30 FPS), OLED burn-in pixel shift, and automatic pause when hidden or screen off.
+• 100% Private & Offline: Zero internet permissions, zero ads, zero tracking, zero data collection.
+```
+
+### Release notes (`v1.7.0`)
+```text
+• New Banana Plant style: twin half banana trees growing cleanly past the center logo
+• 24 configurable PCB components (ICs, inductors, glowing SMD LEDs, capacitors, resistors & more) with a live slider
+• Automatic English & Dutch localization following your system language
+• Expanded compatibility to Android 8.0+
+```
+
+---
+
+## 3. Store Listing — Nederlands (`nl-NL`)
+
+### App-naam *(max 30 tekens)*
+```text
+Ketten Live Wallpaper
+```
+
+### Korte beschrijving *(max 80 tekens — 72 tekens)*
+```text
+3D ASCII live wallpaper op AMOLED-zwart: groeiende flora, PCB & lampjes.
+```
+
+### Volledige beschrijving *(max 4000 tekens)*
+```text
+Ketten Live Wallpaper — Organic Hardware brengt een levend 3D ASCII-ecosysteem naar je Android-startscherm, speciaal ontworpen voor diep AMOLED-zwart.
+
+Zie organische planten rechtstreeks uit een strak geroute printplaat groeien. Gedurende de 24-uurs cyclus ontwikkelt de begroeiing zich vloeiend van rustige ochtendscheuten tot een volle avondkruin, verlicht door spectrale groeilichtjes en energiepulsen vanuit de USB-C-nexus onderaan.
+
+Belangrijkste functies
+• Twee plantstijlen: Kies tussen klassieke Klimranken met 3D-cilindrische stammen en hangende twijgen, of aan beide zijden een halve Bananenplant met brede, gebogen bladeren die netjes langs het logo groeien.
+• Interactief Vector-PCB-substraat: Het onderste kwart is een strakke printplaat met 45°-koperbanen, geboorde via's en tot 24 instelbare elektrotechnische componenten via een slider (SOIC- & QFN-IC's, spoelen, oplichtende SMD-LED's, elco's, MLCC-condensatoren, weerstanden, Schottky-diodes, SOT-23 transistors, kristal, drukknop, trimmer, pinheader en testpoints).
+• 3D Volumetrisch KETTEN-logo: Vloeiend op sub-pixelniveau meebewegend op gyroscoop, homescreen-swipe en aanraking.
+• 24-uurs Spectral Recipe & Groeidynamiek: Automatische kleurverschuiving tussen Ochtend (480nm), Dag (Full-Spec), Avond (660nm) en Nacht (Biolum), of kies handmatig een spectrum en test elk tijdstip met de tijd-simulatieslider.
+• Oplaad- & Batterijvisualisatie: Aan de lader stromen bioluminescente energiepulsen over de koperbanen omhoog de planten in.
+• AMOLED- & Batterijvriendelijk: Puur #000000 zwart, adaptieve vsync-framerate (15–30 FPS), anti-inbrand pixel-shift en automatisch pauzeren bij uitgeschakeld scherm.
+• 100% Privé & Offline: Geen internettoegang, geen advertenties, geen trackers en geen dataverzameling.
+```
+
+### Release notes (`v1.7.0`)
+```text
+• Nieuwe Bananenplant-stijl: aan beide zijden een halve bananenboom die langs het logo groeit
+• Tot 24 elektrotechnische PCB-componenten (IC's, spoelen, oplichtende SMD-LED's, condensatoren, weerstanden e.a.) met live slider
+• Automatische Engels/Nederlands ondersteuning op basis van systeemtaal
+• Ondersteuning uitgebreid naar Android 8.0+
+```
+
+---
+
+## 4. Play Console Questionnaire Cheat Sheet
+
+| Section | Recommended Setting |
+|---|---|
+| **App or game** | App |
+| **Free or paid** | Free |
+| **Category** | Personalization (`Personalisatie`) |
+| **Tags** | Live wallpaper, AMOLED, Minimalist, Nature / Plants, Sci-Fi / Tech |
+| **Privacy policy URL** | `https://github.com/ketten-dev/nlkettenlivewallpaper/blob/main/docs/PRIVACY_POLICY.md` *(after merging PR #3, or host on `ketten.nl`)* |
+| **App access** | All functionality is available without special access (no login required) |
+| **Ads** | No, my app does not contain ads |
+| **Content rating (IARC)** | No violence, no user interaction, no location sharing, no purchases → **PEGI 3 / Everyone** |
+| **Target audience** | `13–15`, `16–17`, `18 and over` *(selecting 13+ avoids Google's extra Families Policy review unless you specifically target young children)* |
+| **News app / COVID-19 / Financial / Health / Government** | No to all |
+| **Data safety** | **Does your app collect or share any of the required user data types?** → **No** |
+| **Advertising ID** | No |
+
+---
+
+## 5. Create Upload Keystore & Build Signed `.aab`
+
+Run these commands once in PowerShell from `C:\Users\Rien\Documents\Ketten\LiveWallpaper` (keep `ketten-upload.jks` and `keystore.properties` backed up safely **outside git**):
+
+```powershell
+# 1. Generate your upload keystore (choose a strong password when prompted)
+& "C:\Program Files\Microsoft\jdk-11.0.27.6-hotspot\bin\keytool.exe" -genkey -v `
+  -keystore ketten-upload.jks `
+  -keyalg RSA -keysize 2048 -validity 10000 `
+  -alias ketten-upload
+
+# 2. Copy the template and fill in your chosen password
+Copy-Item keystore.properties.example keystore.properties
+notepad keystore.properties
+
+# 3. Build the signed Android App Bundle for Google Play
+.\gradlew :app:bundleRelease
+```
+
+Your uploadable bundle will be created at:
+`app\build\outputs\bundle\release\app-release.aab`

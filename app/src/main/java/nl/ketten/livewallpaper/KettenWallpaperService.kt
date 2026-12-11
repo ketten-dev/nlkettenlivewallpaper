@@ -13,6 +13,7 @@ import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
 import android.view.MotionEvent
 import android.view.SurfaceHolder
+import androidx.core.content.ContextCompat
 
 class KettenWallpaperService : WallpaperService() {
 
@@ -190,7 +191,12 @@ class KettenWallpaperService : WallpaperService() {
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_SCREEN_ON)
                 }
-                val sticky = registerReceiver(stateReceiver, filter, RECEIVER_NOT_EXPORTED)
+                val sticky = ContextCompat.registerReceiver(
+                    this@KettenWallpaperService,
+                    stateReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
                 receiversRegistered = true
                 if (sticky?.action == Intent.ACTION_BATTERY_CHANGED) {
                     applyBatteryIntent(sticky)
@@ -204,10 +210,11 @@ class KettenWallpaperService : WallpaperService() {
 
         private fun refreshStickyBattery() {
             try {
-                val sticky = registerReceiver(
+                val sticky = ContextCompat.registerReceiver(
+                    this@KettenWallpaperService,
                     null,
                     IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-                    RECEIVER_NOT_EXPORTED,
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
                 )
                 applyBatteryIntent(sticky)
             } catch (_: Exception) {

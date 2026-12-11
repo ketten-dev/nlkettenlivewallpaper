@@ -37,4 +37,21 @@ class WallpaperConfigTest {
         assertTrue(midday < evening)
         assertTrue(kotlin.math.abs(lateNight - afterMidnight) < 0.05f)
     }
+
+    @Test
+    fun localizationResourceIdsAreDistinct() {
+        val plantResIds = PlantStyle.entries.map { it.labelRes }.toSet()
+        assertEquals(PlantStyle.entries.size, plantResIds.size)
+
+        val spectrumResIds = SpectrumMode.entries.map { it.labelRes }.toSet()
+        assertEquals(SpectrumMode.entries.size, spectrumResIds.size)
+
+        val phaseResIds = setOf(
+            SpectralRecipe.growthPhaseLabelRes(7.0f),
+            SpectralRecipe.growthPhaseLabelRes(13.0f),
+            SpectralRecipe.growthPhaseLabelRes(20.0f),
+            SpectralRecipe.growthPhaseLabelRes(2.0f),
+        )
+        assertEquals(4, phaseResIds.size)
+    }
 }

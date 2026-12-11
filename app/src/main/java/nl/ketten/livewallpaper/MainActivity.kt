@@ -13,7 +13,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import com.example.nlkettenlivewallpaper.R
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.slider.Slider
 import com.google.android.material.switchmaterial.SwitchMaterial
@@ -245,18 +244,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updatePlantButton() {
-        btnPlant.text = getString(R.string.plant_button_fmt, config.plantStyle.label)
+        btnPlant.text = getString(R.string.plant_button_fmt, getString(config.plantStyle.labelRes))
     }
 
     private fun updateSpectrumButton() {
-        btnSpectrum.text = getString(R.string.spectrum_button_fmt, config.spectrumMode.label)
+        btnSpectrum.text = getString(R.string.spectrum_button_fmt, getString(config.spectrumMode.labelRes))
     }
 
     private fun updateTimeSimReadout() {
         val mins = config.simulatedMinutes
         val h = mins / 60
         val m = mins % 60
-        val phase = SpectralRecipe.growthPhaseLabel(mins / 60f)
+        val phase = getString(SpectralRecipe.growthPhaseLabelRes(mins / 60f))
         tvTimeSimValue.text = if (config.useSystemTime) {
             getString(R.string.time_sim_system_active)
         } else {
