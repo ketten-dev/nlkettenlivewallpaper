@@ -7,7 +7,10 @@ import androidx.core.content.edit
 
 enum class PlantStyle(val prefValue: String, @get:StringRes val labelRes: Int) {
     VINES("vines", R.string.plant_style_vines),
-    BANANA("banana", R.string.plant_style_banana);
+    BANANA("banana", R.string.plant_style_banana),
+    BAMBOO("bamboo", R.string.plant_style_bamboo),
+    FERN("fern", R.string.plant_style_fern),
+    FUNGI("fungi", R.string.plant_style_fungi);
 
     fun next(): PlantStyle {
         val values = entries

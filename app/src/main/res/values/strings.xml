@@ -9,6 +9,9 @@
     <string name="plant_button_fmt">Plant: %1$s</string>
     <string name="plant_style_vines">Climbing Vines</string>
     <string name="plant_style_banana">Banana Plant</string>
+    <string name="plant_style_bamboo">Bamboo</string>
+    <string name="plant_style_fern">Fern</string>
+    <string name="plant_style_fungi">Biolum Fungi</string>
     <string name="spectrum_default">Spectrum: Auto (24h)</string>
     <string name="spectrum_button_fmt">Spectrum: %1$s</string>
     <string name="spectrum_auto">Auto (24h)</string>

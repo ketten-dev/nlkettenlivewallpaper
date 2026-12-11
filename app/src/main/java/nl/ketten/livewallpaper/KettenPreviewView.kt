@@ -38,11 +38,14 @@ class KettenPreviewView @JvmOverloads constructor(
     }
     private var running = false
     private var prefsRegistered = false
+    private var previewOverride: WallpaperConfig? = null
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         post {
-            scene.applyConfig(WallpaperPrefs.loadConfig(context))
-            invalidate()
+            if (previewOverride == null) {
+                scene.applyConfig(WallpaperPrefs.loadConfig(context))
+                invalidate()
+            }
         }
     }
 
@@ -76,6 +79,13 @@ class KettenPreviewView @JvmOverloads constructor(
     }
 
     fun applyConfig(config: WallpaperConfig) {
+        previewOverride = null
+        scene.applyConfig(config)
+        invalidate()
+    }
+
+    fun applyPreviewOverride(config: WallpaperConfig) {
+        previewOverride = config
         scene.applyConfig(config)
         invalidate()
     }
@@ -132,7 +142,7 @@ class KettenPreviewView @JvmOverloads constructor(
         if (shouldRun == running) return
         running = shouldRun
         if (shouldRun) {
-            scene.applyConfig(WallpaperPrefs.loadConfig(context))
+            scene.applyConfig(previewOverride ?: WallpaperPrefs.loadConfig(context))
             scene.onVisibilityRestored()
             refreshBatteryState()
             tiltTracker?.start()

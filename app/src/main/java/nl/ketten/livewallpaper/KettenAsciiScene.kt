@@ -174,6 +174,8 @@ class KettenAsciiScene {
         BRANCH,
         LEAF,
         BANANA_LEAF,
+        FUNGI_CAP,
+        FUNGI_GILL,
         CANOPY_HANG,
         BUD,
     }
@@ -926,30 +928,104 @@ class KettenAsciiScene {
 
         val anchors = ArrayList<SproutAnchor>(24)
 
-        if (plantStyle == PlantStyle.BANANA) {
-            // --- A/B. Far & Midground Banana Silhouettes ---
-            if (g > 0.24f) {
-                val farG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
-                generateBananaFarBackground(rootTopY, farG, sectionRng(1101))
-            }
-            if (g > 0.12f) {
-                val midG = ((g - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                generateBananaMidground(rootTopY, leftJoinX, rightJoinX, midG, sectionRng(1202))
-            }
+        when (plantStyle) {
+            PlantStyle.BANANA -> {
+                // --- A/B. Far & Midground Banana Silhouettes ---
+                if (g > 0.24f) {
+                    val farG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
+                    generateBananaFarBackground(rootTopY, farG, sectionRng(1101))
+                }
+                if (g > 0.12f) {
+                    val midG = ((g - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    generateBananaMidground(rootTopY, leftJoinX, rightJoinX, midG, sectionRng(1202))
+                }
 
-            // --- C. LAYER 2 (Foreground): PCB Substrate + Copper-to-Root Transition ---
-            generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
+                // --- C. LAYER 2 (Foreground): PCB Substrate + Copper-to-Root Transition ---
+                generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
 
-            // --- D. LAYER 2 (Foreground): Twin Half-Banana Trees on Left & Right Sides ---
-            generateBananaTree(
-                footX = leftJoinX, footY = rootTopY,
-                side = -1, g = g, anchors = anchors, gen = sectionRng(1404),
-            )
-            generateBananaTree(
-                footX = rightJoinX, footY = rootTopY,
-                side = 1, g = g, anchors = anchors, gen = sectionRng(1505),
-            )
-        } else {
+                // --- D. LAYER 2 (Foreground): Twin Half-Banana Trees on Left & Right Sides ---
+                generateBananaTree(
+                    footX = leftJoinX, footY = rootTopY,
+                    side = -1, g = g, anchors = anchors, gen = sectionRng(1404),
+                )
+                generateBananaTree(
+                    footX = rightJoinX, footY = rootTopY,
+                    side = 1, g = g, anchors = anchors, gen = sectionRng(1505),
+                )
+            }
+            PlantStyle.BAMBOO -> {
+                // --- A/B. Far & Midground Bamboo Grove ---
+                if (g > 0.20f) {
+                    val farG = ((g - 0.20f) / 0.80f).coerceIn(0f, 1f)
+                    generateBambooFarBackground(rootTopY, farG, sectionRng(2101))
+                }
+                if (g > 0.10f) {
+                    val midG = ((g - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                    generateBambooMidground(rootTopY, leftJoinX, rightJoinX, midG, sectionRng(2202))
+                }
+
+                // --- C. LAYER 2 (Foreground): PCB Substrate + Copper-to-Root Transition ---
+                generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
+
+                // --- D. LAYER 2 (Foreground): Segmented Bamboo Culms & Leaf Sprays ---
+                generateBambooSide(
+                    footX = leftJoinX, footY = rootTopY,
+                    side = -1, g = g, anchors = anchors, gen = sectionRng(2404),
+                )
+                generateBambooSide(
+                    footX = rightJoinX, footY = rootTopY,
+                    side = 1, g = g, anchors = anchors, gen = sectionRng(2505),
+                )
+            }
+            PlantStyle.FERN -> {
+                // --- A/B. Far & Midground Arching Fern Fronds ---
+                if (g > 0.22f) {
+                    val farG = ((g - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                    generateFernFarBackground(rootTopY, farG, sectionRng(3101))
+                }
+                if (g > 0.10f) {
+                    val midG = ((g - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                    generateFernMidground(rootTopY, leftJoinX, rightJoinX, midG, sectionRng(3202))
+                }
+
+                // --- C. LAYER 2 (Foreground): PCB Substrate + Copper-to-Root Transition ---
+                generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
+
+                // --- D. LAYER 2 (Foreground): Unfurling Fiddleheads & Feathery Fern Rosettes ---
+                generateFernSide(
+                    footX = leftJoinX, footY = rootTopY,
+                    side = -1, g = g, anchors = anchors, gen = sectionRng(3404),
+                )
+                generateFernSide(
+                    footX = rightJoinX, footY = rootTopY,
+                    side = 1, g = g, anchors = anchors, gen = sectionRng(3505),
+                )
+            }
+            PlantStyle.FUNGI -> {
+                // --- A/B. Far & Midground Mycelium & Ghostly Mushroom Silhouettes ---
+                if (g > 0.22f) {
+                    val farG = ((g - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                    generateFungiFarBackground(rootTopY, farG, sectionRng(4101))
+                }
+                if (g > 0.10f) {
+                    val midG = ((g - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                    generateFungiMidground(rootTopY, leftJoinX, rightJoinX, midG, sectionRng(4202))
+                }
+
+                // --- C. LAYER 2 (Foreground): PCB Substrate + Copper-to-Root Transition ---
+                generateMyceliumNetwork(cx, bottomY, rootTopY, leftJoinX, rightJoinX, g, componentCount, sectionRng(303))
+
+                // --- D. LAYER 2 (Foreground): Bioluminescent Mushrooms & Shelf-Fungi Colonies ---
+                generateFungiSide(
+                    footX = leftJoinX, footY = rootTopY,
+                    side = -1, g = g, anchors = anchors, gen = sectionRng(4404),
+                )
+                generateFungiSide(
+                    footX = rightJoinX, footY = rootTopY,
+                    side = 1, g = g, anchors = anchors, gen = sectionRng(4505),
+                )
+            }
+            PlantStyle.VINES -> {
             // --- A. LAYER 0 (3rd depth plane): Far Atmospheric Background (emerges midday -> lush evening) ---
             if (g > 0.24f) {
                 val farG = ((g - 0.24f) / 0.76f).coerceIn(0f, 1f)
@@ -1020,6 +1096,7 @@ class KettenAsciiScene {
                         )
                     }
                 }
+            }
             }
         }
 
@@ -3239,6 +3316,1357 @@ class KettenAsciiScene {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Bamboo Grove Procedural Generator (PlantStyle.BAMBOO)
+    //  - Morning (g ~ 0): short segmented shoots rising above the PCB vias with
+    //    pointed tips and initial lance-shaped leaves at the first node.
+    //  - Day -> Evening (g -> 1): culms climb node-by-node to the top corners,
+    //    companion stalks emerge along the flanks, and pointed bamboo leaf
+    //    sprays fan out from every upper node while swaying in the wind field.
+    // -------------------------------------------------------------------------
+
+    private fun generateBambooFarBackground(
+        rootTopY: Float,
+        farG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val inward = -side
+            val culmXs = floatArrayOf(
+                if (side < 0) cols * 0.16f else cols * 0.84f,
+                if (side < 0) cols * 0.03f else cols * 0.97f,
+                if (side < 0) cols * 0.24f else cols * 0.76f,
+            )
+            val count = if (farG > 0.55f) 3 else 2
+            for (k in 0 until count) {
+                val baseX = culmXs[k]
+                val topY = (rootTopY - (14f + farG * (rootTopY - (2.5f + k * 3.5f)))).coerceAtLeast(1.5f)
+                val lean = inward * (1.2f + k * 0.6f)
+                val totalH = (rootTopY - topY).coerceAtLeast(4f)
+                val yStart = rootTopY.roundToInt() - 1
+                val yEnd = topY.roundToInt()
+                val gid = allocGroup(gen)
+                for (y in yStart downTo yEnd) {
+                    val u = ((yStart - y).toFloat() / totalH).coerceIn(0f, 1f)
+                    val x = (baseX + lean * (u * u)).roundToInt()
+                    if (x !in 0 until cols || y !in 0 until rows) continue
+                    if (isInsideLogoExclusion(x.toFloat(), y.toFloat(), pad = 0.8f)) continue
+                    val isNode = (yStart - y) % 6 == 0
+                    floraNodes.add(
+                        FloraNode(
+                            x = x.toFloat(), y = y.toFloat(),
+                            ch = if (isNode) '-' else ':',
+                            kind = NodeKind.FAR_VINE, side = side,
+                            progress = 0.22f + 0.75f * u, groupId = gid,
+                            phase = gen.nextFloat() * 6.28f, flex = 0.12f + 0.35f * (u * u),
+                        )
+                    )
+                    // Subtle distant foliage stipple near upper canopy
+                    if (isNode && y < logoTopY + 3f && farG > 0.30f) {
+                        for (dx in -2..2) {
+                            if (dx == 0) continue
+                            val lx = x + dx
+                            val ly = y - (if (abs(dx) == 2) 1 else 0)
+                            if (lx in 0 until cols && ly in 1 until rows && !isInsideLogoExclusion(lx.toFloat(), ly.toFloat(), pad = 0.8f)) {
+                                floraNodes.add(
+                                    FloraNode(
+                                        x = lx.toFloat(), y = ly.toFloat(),
+                                        ch = '·', kind = NodeKind.FAR_LEAF, side = side,
+                                        progress = 0.22f + 0.75f * u, groupId = gid,
+                                        phase = gen.nextFloat() * 6.28f, flex = 0.45f,
+                                        variant = if (abs(dx) == 1) 1 else 0,
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun generateBambooMidground(
+        rootTopY: Float,
+        leftJoinX: Float,
+        rightJoinX: Float,
+        midG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val inward = -side
+            val baseX = if (side < 0) leftJoinX + 3.0f else rightJoinX - 3.0f
+            val targetTopY = (rootTopY - (12f + midG * (rootTopY - 3.5f))).coerceAtLeast(2.2f)
+            val totalH = (rootTopY - targetTopY).coerceAtLeast(6f)
+            val yStart = rootTopY.roundToInt() - 1
+            val yEnd = targetTopY.roundToInt()
+            val gid = allocGroup(gen)
+
+            for (y in yStart downTo yEnd) {
+                val u = ((yStart - y).toFloat() / totalH).coerceIn(0f, 1f)
+                val x = (baseX + inward * 2.6f * (u * u)).roundToInt()
+                if (x !in 0 until cols || y !in 0 until rows) continue
+                if (isInsideLogoExclusion(x.toFloat(), y.toFloat(), pad = 0.7f)) continue
+                val isNode = (yStart - y) > 0 && (yStart - y) % 6 == 0
+                floraNodes.add(
+                    FloraNode(
+                        x = x.toFloat(), y = y.toFloat(),
+                        ch = if (isNode) '=' else '│',
+                        kind = NodeKind.MID_STALK, side = side,
+                        progress = 0.22f + 0.75f * u, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f, flex = 0.14f + 0.42f * (u * u),
+                    )
+                )
+                if (isNode && (y < logoTopY + 1f || y > logoExclMaxY() + 2f)) {
+                    val sprayDir = if (((yStart - y) / 6) % 2 == 0) inward else side
+                    val sprayLen = (2 + midG * 4.5f).roundToInt()
+                    for (s in 1..sprayLen) {
+                        val lx = x + sprayDir * s
+                        val ly = y - (s / 2) + (if (s == sprayLen) 1 else 0)
+                        if (lx in 0 until cols && ly in 1 until rows &&
+                            ly < substrateTopY - 1f &&
+                            !isInsideLogoExclusion(lx.toFloat(), ly.toFloat(), pad = 0.7f)
+                        ) {
+                            floraNodes.add(
+                                FloraNode(
+                                    x = lx.toFloat(), y = ly.toFloat(),
+                                    ch = if (sprayDir > 0) '/' else '\\',
+                                    kind = NodeKind.MID_LEAF, side = side,
+                                    progress = 0.22f + 0.75f * u, groupId = gid,
+                                    phase = gen.nextFloat() * 6.28f,
+                                    flex = 0.35f + 0.50f * (u * u) + s * 0.08f,
+                                    variant = if (s % 2 == 0) 1 else 0,
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun generateBambooSide(
+        footX: Float,
+        footY: Float,
+        side: Int,
+        g: Float,
+        anchors: MutableList<SproutAnchor>,
+        gen: Random,
+    ) {
+        val inward = -side
+        val outward = side
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        val logoBotY = logoExclMaxY(pad = 1.0f)
+
+        // 1. Primary Main Bamboo Culm (rises node-by-node from PCB foot to top canopy)
+        val mainTopY = (footY - (10f + g * (footY - 2.6f))).coerceAtLeast(2.2f)
+        val mainSpan = (footY - mainTopY).coerceAtLeast(6f)
+        progPerCell = 0.76f / mainSpan.coerceAtLeast(12f)
+        val mainMaxThick = 1.4f + g * 2.4f // 1-2 cells morning -> 3-4 cells evening
+
+        addBambooCulm(
+            footX = footX, footY = footY,
+            topY = mainTopY,
+            leanX = inward * (1.4f + g * 3.8f),
+            maxCols = mainMaxThick.roundToInt().coerceIn(1, 4),
+            internode = 6,
+            side = side, g = g,
+            progBase = 0.22f,
+            allowUpperCanopy = true,
+            anchors = anchors, gen = gen,
+        )
+
+        // 2. Outer Companion Culm (emerges late morning -> evening, filling the outer vertical frame)
+        if (g > 0.18f) {
+            val compG = ((g - 0.18f) / 0.82f).coerceIn(0f, 1f)
+            val compX = (footX + outward * 3.2f).coerceIn(1.2f, cols - 2.2f)
+            val compTopY = (footY - (7f + compG * (footY - 5.0f))).coerceAtLeast(3.8f)
+            addBambooCulm(
+                footX = compX, footY = footY,
+                topY = compTopY,
+                leanX = outward * (0.4f + compG * 1.1f),
+                maxCols = (1.1f + compG * 1.9f).roundToInt().coerceIn(1, 3),
+                internode = 5,
+                side = side, g = compG,
+                progBase = 0.24f,
+                allowUpperCanopy = true,
+                anchors = anchors, gen = Random(2600 + side * 137),
+            )
+        }
+
+        // 3. Inner Lower Young Bamboo Shoot (emerges midday -> evening, stopping neatly below logo)
+        if (g > 0.42f) {
+            val shootG = ((g - 0.42f) / 0.58f).coerceIn(0f, 1f)
+            val shootX = footX + inward * 3.6f
+            val shootMaxTop = (logoBotY + 1.8f).coerceAtMost(footY - 5f)
+            val shootTopY = (footY - (4f + shootG * (footY - shootMaxTop))).coerceAtLeast(shootMaxTop)
+            addBambooCulm(
+                footX = shootX, footY = footY,
+                topY = shootTopY,
+                leanX = inward * (1.2f + shootG * 1.8f),
+                maxCols = if (shootG > 0.65f) 2 else 1,
+                internode = 4,
+                side = side, g = shootG,
+                progBase = 0.20f,
+                allowUpperCanopy = false,
+                anchors = anchors, gen = Random(2700 + side * 151),
+            )
+        }
+
+        // 4. High Canopy Arching Bamboo Plume (evening lushness framing top above the KETTEN logo)
+        if (g > 0.35f) {
+            val canopyG = ((g - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            val startX = footX + inward * (1.8f + g * 2.5f)
+            val startY = (logoTopY - 4.0f).coerceIn(3.0f, rows * 0.26f)
+            val sprays = if (canopyG > 0.55f) 3 else 2
+            for (k in 0 until sprays) {
+                val sy = (startY - k * 2.8f).coerceAtLeast(1.8f)
+                addBambooLeafSpray(
+                    nodeX = startX,
+                    nodeY = sy,
+                    dirX = inward,
+                    reach = 5.5f + canopyG * (cols * 0.22f) - k * 1.2f,
+                    droop = 1.6f + k * 0.5f,
+                    side = side,
+                    progBase = 0.88f + k * 0.03f,
+                    flexBase = 0.45f + k * 0.08f,
+                    gid = allocGroup(gen),
+                    anchors = anchors,
+                    gen = Random(2800 + side * 193 + k * 41),
+                )
+            }
+        }
+    }
+
+    private fun addBambooCulm(
+        footX: Float,
+        footY: Float,
+        topY: Float,
+        leanX: Float,
+        maxCols: Int,
+        internode: Int,
+        side: Int,
+        g: Float,
+        progBase: Float,
+        allowUpperCanopy: Boolean,
+        anchors: MutableList<SproutAnchor>,
+        gen: Random,
+    ) {
+        val inward = -side
+        val totalH = (footY - topY).coerceAtLeast(4f)
+        val yStart = footY.roundToInt()
+        val yEnd = topY.roundToInt().coerceAtLeast(1)
+        val gid = allocGroup(gen)
+        var nodeIndex = 0
+
+        for (y in yStart downTo yEnd) {
+            val stepFromFoot = yStart - y
+            val u = (stepFromFoot.toFloat() / totalH).coerceIn(0f, 1f)
+            val cx = footX + leanX * (u * u)
+            val ix = cx.roundToInt()
+            val prog = (progBase + 0.74f * u).coerceIn(0f, 1f)
+            val culmFlex = 0.06f + 0.46f * (u * u)
+
+            // Slight taper near the growing tip
+            val colWidth = when {
+                u > 0.90f -> 1
+                u > 0.72f -> (maxCols - 1).coerceAtLeast(1)
+                else -> maxCols
+            }
+            val isNodeRow = stepFromFoot > 0 && stepFromFoot % internode == 0
+            val isTip = y == yEnd
+
+            for (w in 0 until colWidth) {
+                val tx = (ix + inward * (w - colWidth / 2)).coerceIn(0, cols - 1)
+                if (isInsideLogoExclusion(tx.toFloat(), y.toFloat(), pad = 0.55f)) continue
+                val shadeU = if (colWidth == 1) 0.72f else (w.toFloat() / (colWidth - 1).toFloat())
+                val cylShade = shadeU * 2f - 1f
+
+                val ch = when {
+                    isTip && w == 0 -> '^'
+                    isNodeRow -> when {
+                        colWidth == 1 -> '='
+                        w == 0 -> '['
+                        w == colWidth - 1 -> ']'
+                        else -> '='
+                    }
+                    colWidth == 1 -> '│'
+                    w == 0 -> if (side < 0) '(' else ')'
+                    w == colWidth - 1 -> if (side < 0) ')' else '('
+                    else -> '│'
+                }
+
+                floraNodes.add(
+                    FloraNode(
+                        x = tx.toFloat(),
+                        y = y.toFloat(),
+                        ch = ch,
+                        kind = NodeKind.TRUNK_3D,
+                        side = side,
+                        progress = prog,
+                        groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = culmFlex,
+                        shade = cylShade,
+                        thick = (colWidth - 1) / 3f,
+                        variant = if (isNodeRow) 5 else 4, // 4 = green bamboo internode, 5 = bright node ring
+                    )
+                )
+            }
+
+            if (isNodeRow) {
+                nodeIndex++
+                val anchor = SproutAnchor(x = ix.toFloat(), y = y.toFloat(), side = side)
+                anchors.add(anchor)
+
+                // Sprout alternating bamboo leaf sprays from nodes
+                val aboveLogo = y < logoExclMinY(pad = 0.5f)
+                val belowLogo = y > logoExclMaxY(pad = 0.5f)
+                if (allowUpperCanopy || belowLogo) {
+                    val sprayDir = if (nodeIndex % 2 == 0) inward else side
+                    val reach = when {
+                        aboveLogo -> 4.2f + g * 8.5f
+                        belowLogo -> 2.8f + g * 4.8f
+                        else -> if (sprayDir == side) 2.6f + g * 3.8f else 2.2f + g * 2.2f
+                    }
+                    val tipPair = addBambooLeafSpray(
+                        nodeX = ix.toFloat(),
+                        nodeY = y.toFloat(),
+                        dirX = sprayDir,
+                        reach = reach,
+                        droop = if (aboveLogo) 1.5f else 0.8f,
+                        side = side,
+                        progBase = prog,
+                        flexBase = culmFlex + 0.12f,
+                        gid = allocGroup(gen),
+                        anchors = null,
+                        gen = Random(2900 + side * 73 + nodeIndex * 31 + y * 7),
+                    )
+                    anchor.tipX = tipPair.first
+                    anchor.tipY = tipPair.second
+
+                    // In upper canopy also send a mirror spray toward the outer corner
+                    if (aboveLogo && g > 0.30f) {
+                        addBambooLeafSpray(
+                            nodeX = ix.toFloat(),
+                            nodeY = y.toFloat(),
+                            dirX = -sprayDir,
+                            reach = 3.5f + g * 6.0f,
+                            droop = 1.2f,
+                            side = side,
+                            progBase = prog,
+                            flexBase = culmFlex + 0.15f,
+                            gid = allocGroup(gen),
+                            anchors = null,
+                            gen = Random(2950 + side * 89 + nodeIndex * 29 + y * 5),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Draws a slender twig with a fan of pointed, lance-shaped bamboo leaves
+     * (classic diagonal '/' / '\' blades) emerging from a culm node.
+     */
+    private fun addBambooLeafSpray(
+        nodeX: Float,
+        nodeY: Float,
+        dirX: Int,
+        reach: Float,
+        droop: Float,
+        side: Int,
+        progBase: Float,
+        flexBase: Float,
+        gid: Int,
+        anchors: MutableList<SproutAnchor>?,
+        gen: Random,
+    ): Pair<Float, Float> {
+        val steps = reach.roundToInt().coerceIn(2, 16)
+        var lastX = nodeX
+        var lastY = nodeY
+
+        for (s in 1..steps) {
+            val u = s.toFloat() / steps
+            val bx = nodeX + dirX * s
+            // Rises gracefully at first, then droops slightly under weight of pointed leaves
+            val by = nodeY - (1.8f * sin(u * PI.toFloat() * 0.72f)) + droop * (u * u)
+            val ix = bx.roundToInt()
+            val iy = by.roundToInt()
+            if (ix !in 0 until cols || iy !in 1 until rows) break
+            if (iy > substrateTopY - 1.0f) break
+            if (isInsideLogoExclusion(ix.toFloat(), iy.toFloat(), pad = 0.65f)) break
+
+            lastX = ix.toFloat()
+            lastY = iy.toFloat()
+
+            val leafFlex = flexBase + 0.62f * (u * u)
+            val prog = (progBase + s * progPerCell * 0.45f).coerceAtMost(1f)
+
+            // Twig stem cell for inner half, transitioning to lance blade tips
+            val isStem = s <= (steps * 0.45f).roundToInt().coerceAtLeast(1)
+            if (isStem) {
+                floraNodes.add(
+                    FloraNode(
+                        x = ix.toFloat(), y = iy.toFloat(),
+                        ch = if (s == 1) (if (dirX > 0) '/' else '\\') else '-',
+                        kind = NodeKind.BRANCH, side = side,
+                        progress = prog, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = leafFlex * 0.75f,
+                        variant = 0,
+                    )
+                )
+            } else {
+                floraNodes.add(
+                    FloraNode(
+                        x = ix.toFloat(), y = iy.toFloat(),
+                        ch = if (s == steps) '\'' else if (dirX > 0) '/' else '\\',
+                        kind = NodeKind.LEAF, side = side,
+                        progress = prog, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = leafFlex,
+                        variant = if (s == steps) 2 else 1,
+                        depth = u * 0.35f,
+                    )
+                )
+            }
+
+            // Hanging pointed bamboo leaf blades radiating from the twig
+            if (s >= 2) {
+                val bladeLen = if (u > 0.65f) 2 else 1
+                for (b in 1..bladeLen) {
+                    val lx = ix + (if (b == 2) dirX else 0)
+                    val ly = iy + b
+                    if (lx in 0 until cols && ly in 1 until rows &&
+                        ly < substrateTopY - 0.9f &&
+                        !isInsideLogoExclusion(lx.toFloat(), ly.toFloat(), pad = 0.65f)
+                    ) {
+                        floraNodes.add(
+                            FloraNode(
+                                x = lx.toFloat(), y = ly.toFloat(),
+                                ch = if (b == bladeLen) ',' else if (dirX > 0) '/' else '\\',
+                                kind = NodeKind.LEAF, side = side,
+                                progress = (prog + 0.01f * b).coerceAtMost(1f),
+                                groupId = gid,
+                                phase = gen.nextFloat() * 6.28f,
+                                flex = leafFlex + 0.14f * b,
+                                variant = if (b == 1) 2 else 0,
+                                depth = u * 0.4f,
+                            )
+                        )
+                    }
+                }
+                // Upper spear-tip leaflet on mid-spray
+                if (s % 2 == 0 && iy - 1 >= 1 && !isInsideLogoExclusion(ix.toFloat(), (iy - 1).toFloat(), pad = 0.65f)) {
+                    floraNodes.add(
+                        FloraNode(
+                            x = ix.toFloat(), y = (iy - 1).toFloat(),
+                            ch = if (dirX > 0) '\'' else '`',
+                            kind = NodeKind.LEAF, side = side,
+                            progress = prog, groupId = gid,
+                            phase = gen.nextFloat() * 6.28f,
+                            flex = leafFlex + 0.10f,
+                            variant = 2,
+                            depth = u * 0.3f,
+                        )
+                    )
+                }
+            }
+        }
+
+        if (anchors != null && steps >= 4) {
+            anchors.add(SproutAnchor(x = lastX, y = lastY, side = side))
+        }
+        return Pair(lastX, lastY)
+    }
+
+    // -------------------------------------------------------------------------
+    // Fern Procedural Generator (PlantStyle.FERN)
+    //  - Morning (g ~ 0): iconic coiled fern fiddleheads (Archimedean spirals)
+    //    rising above the PCB vias.
+    //  - Day -> Evening (g -> 1): spirals smoothly unwind along graceful Bézier
+    //    arcs into full symmetrical, double-feathered fronds filling all four
+    //    corners, while baby fiddleheads remain coiled at the rosette base.
+    // -------------------------------------------------------------------------
+
+    private fun generateFernFarBackground(
+        rootTopY: Float,
+        farG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val inward = -side
+            val baseX = if (side < 0) cols * 0.14f else cols * 0.86f
+            val unfurl = (0.35f + farG * 0.65f).coerceIn(0.3f, 1f)
+            addFernFrond(
+                startX = baseX, startY = rootTopY - 1f,
+                ctrlX = if (side < 0) cols * 0.03f else cols * 0.97f,
+                ctrlY = rows * 0.26f,
+                endX = baseX + inward * (cols * 0.24f),
+                endY = (logoTopY - 4.5f).coerceAtLeast(2.0f),
+                unfurl = unfurl,
+                maxPinnaLen = 2.6f,
+                side = side, progBase = 0.24f,
+                gid = allocGroup(gen), layer = 0,
+                gen = Random(3110 + side * 97), anchors = null,
+            )
+        }
+    }
+
+    private fun generateFernMidground(
+        rootTopY: Float,
+        leftJoinX: Float,
+        rightJoinX: Float,
+        midG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val inward = -side
+            val baseX = if (side < 0) leftJoinX + 1.5f else rightJoinX - 1.5f
+            val unfurl = (0.28f + midG * 0.72f).coerceIn(0.25f, 1f)
+            addFernFrond(
+                startX = baseX, startY = rootTopY - 0.5f,
+                ctrlX = if (side < 0) cols * 0.06f else cols * 0.94f,
+                ctrlY = rows * 0.30f,
+                endX = baseX + inward * (cols * 0.28f),
+                endY = (logoTopY - 2.5f).coerceAtLeast(2.5f),
+                unfurl = unfurl,
+                maxPinnaLen = 3.2f,
+                side = side, progBase = 0.24f,
+                gid = allocGroup(gen), layer = 1,
+                gen = Random(3210 + side * 113), anchors = null,
+            )
+        }
+    }
+
+    private fun generateFernSide(
+        footX: Float,
+        footY: Float,
+        side: Int,
+        g: Float,
+        anchors: MutableList<SproutAnchor>,
+        gen: Random,
+    ) {
+        val inward = -side
+        val outward = side
+        val logoTopY = logoExclMinY(pad = 0.8f)
+        val logoBotY = logoExclMaxY(pad = 0.8f)
+
+        progPerCell = 0.76f / (footY - 3f).coerceAtLeast(16f)
+
+        // Rosette fibrous rhizome collar sitting directly on top of the PCB root junction
+        val collarW = (1 + (g * 2f).roundToInt()).coerceIn(1, 3)
+        for (dx in -collarW..collarW) {
+            val rx = (footX + dx).roundToInt().coerceIn(0, cols - 1)
+            val ry = (footY - (if (abs(dx) <= 1) 1 else 0)).roundToInt().coerceIn(0, rows - 1)
+            if (isInsideLogoExclusion(rx.toFloat(), ry.toFloat(), pad = 0.5f)) continue
+            floraNodes.add(
+                FloraNode(
+                    x = rx.toFloat(), y = ry.toFloat(),
+                    ch = if (dx == -collarW) '(' else if (dx == collarW) ')' else '▒',
+                    kind = NodeKind.TRUNK_3D, side = side,
+                    progress = 0.22f, groupId = 0,
+                    phase = gen.nextFloat() * 6.28f, flex = 0.04f,
+                    shade = dx.toFloat() / collarW.coerceAtLeast(1),
+                    thick = 0.65f, variant = 3,
+                )
+            )
+        }
+
+        // 1. Grand Primary Arching Frond (unrolls from a morning fiddlehead all the way over the top corner!)
+        val mainUnfurl = (0.24f + g * 0.76f).coerceIn(0.22f, 1.0f)
+        addFernFrond(
+            startX = footX, startY = footY - 1f,
+            ctrlX = if (side < 0) 1.4f else cols - 2.4f,
+            ctrlY = rows * 0.16f,
+            endX = cols * 0.5f + side * 2.5f,
+            endY = (logoTopY - 4.2f).coerceAtLeast(2.8f),
+            unfurl = mainUnfurl,
+            maxPinnaLen = 3.2f + g * 2.0f,
+            side = side, progBase = 0.22f,
+            gid = allocGroup(gen), layer = 2,
+            gen = Random(3410 + side * 131), anchors = anchors,
+        )
+
+        // 2. Under-Logo Sweeping Frond (morning: small fiddlehead; day->evening: graceful feathery arch below logo)
+        val lowUnfurl = (0.28f + g * 0.72f).coerceIn(0.25f, 1.0f)
+        addFernFrond(
+            startX = footX + inward * 0.8f, startY = footY - 1f,
+            ctrlX = footX + inward * (cols * 0.14f),
+            ctrlY = (logoBotY + 1.8f).coerceAtMost(footY - 5f),
+            endX = cols * 0.5f + side * 3.5f,
+            endY = (footY - 3.5f).coerceAtLeast(logoBotY + 2.2f),
+            unfurl = lowUnfurl,
+            maxPinnaLen = 2.4f + g * 1.6f,
+            side = side, progBase = 0.24f,
+            gid = allocGroup(gen), layer = 2,
+            gen = Random(3420 + side * 139), anchors = anchors,
+        )
+
+        // 3. Upper-Corner Outer Frond (emerges mid-morning, curls tightly into the top-left / top-right corner)
+        if (g > 0.14f) {
+            val cG = ((g - 0.14f) / 0.86f).coerceIn(0f, 1f)
+            addFernFrond(
+                startX = footX + outward * 0.8f, startY = footY - 1f,
+                ctrlX = if (side < 0) 0.5f else cols - 1.5f,
+                ctrlY = rows * 0.36f,
+                endX = if (side < 0) cols * 0.20f else cols * 0.80f,
+                endY = 2.0f,
+                unfurl = (0.22f + cG * 0.78f).coerceIn(0.20f, 1.0f),
+                maxPinnaLen = 2.6f + cG * 1.8f,
+                side = side, progBase = 0.25f,
+                gid = allocGroup(gen), layer = 2,
+                gen = Random(3430 + side * 149), anchors = anchors,
+            )
+        }
+
+        // 4. High Canopy Inner Frond (emerges midday -> evening, sweeping just above the KETTEN logo)
+        if (g > 0.32f) {
+            val hG = ((g - 0.32f) / 0.68f).coerceIn(0f, 1f)
+            addFernFrond(
+                startX = footX + inward * 0.4f, startY = footY - 1.5f,
+                ctrlX = if (side < 0) cols * 0.09f else cols * 0.91f,
+                ctrlY = (logoTopY - 3.0f).coerceAtLeast(3.5f),
+                endX = cols * 0.5f + side * 5.0f,
+                endY = (logoTopY - 1.8f).coerceAtLeast(4.0f),
+                unfurl = (0.25f + hG * 0.75f).coerceIn(0.25f, 1.0f),
+                maxPinnaLen = 2.4f + hG * 1.6f,
+                side = side, progBase = 0.26f,
+                gid = allocGroup(gen), layer = 2,
+                gen = Random(3440 + side * 157), anchors = anchors,
+            )
+        }
+
+        // 5. Signature Baby Rosette Fiddlehead (always stays partially coiled so you always see the iconic fern curl!)
+        val babyUnfurl = (0.30f + g * 0.32f).coerceIn(0.28f, 0.64f)
+        addFernFrond(
+            startX = footX + inward * 1.4f, startY = footY - 0.8f,
+            ctrlX = footX + inward * 3.0f,
+            ctrlY = (footY - 8.0f).coerceAtLeast(logoBotY + 2.5f),
+            endX = footX + inward * 8.5f,
+            endY = (footY - 5.5f).coerceAtLeast(logoBotY + 3.0f),
+            unfurl = babyUnfurl,
+            maxPinnaLen = 1.6f + g * 0.8f,
+            side = side, progBase = 0.23f,
+            gid = allocGroup(gen), layer = 2,
+            gen = Random(3450 + side * 163), anchors = anchors,
+        )
+    }
+
+    /**
+     * Draws one feathery fern frond along a quadratic Bézier curve up to [unfurl] (0..1),
+     * with paired symmetrical pinnae (leaflets) and an authentic coiled Archimedean spiral
+     * fiddlehead at the growing tip whenever [unfurl] < 0.96.
+     */
+    private fun addFernFrond(
+        startX: Float,
+        startY: Float,
+        ctrlX: Float,
+        ctrlY: Float,
+        endX: Float,
+        endY: Float,
+        unfurl: Float,
+        maxPinnaLen: Float,
+        side: Int,
+        progBase: Float,
+        gid: Int,
+        layer: Int,
+        gen: Random,
+        anchors: MutableList<SproutAnchor>?,
+    ) {
+        val estLen = hypot(ctrlX - startX, ctrlY - startY) + hypot(endX - ctrlX, endY - ctrlY)
+        val totalSamples = (estLen * 1.7f).roundToInt().coerceIn(10, 84)
+        val aspect = (cellW / cellH).coerceIn(0.45f, 0.85f)
+
+        // Respect logo exclusion & substrate cleanly
+        var safeMaxT = unfurl.coerceIn(0.14f, 1.0f)
+        for (i in 1..totalSamples) {
+            val tt = (i.toFloat() / totalSamples) * safeMaxT
+            val mt = 1f - tt
+            val bx = mt * mt * startX + 2f * mt * tt * ctrlX + tt * tt * endX
+            val by = mt * mt * startY + 2f * mt * tt * ctrlY + tt * tt * endY
+            if (by > substrateTopY - 0.8f || isInsideLogoExclusion(bx, by, pad = 0.80f)) {
+                safeMaxT = (((i - 1).toFloat() / totalSamples) * safeMaxT).coerceAtLeast(0.14f)
+                break
+            }
+        }
+
+        val stemKind = when (layer) {
+            0 -> NodeKind.FAR_VINE
+            1 -> NodeKind.MID_STALK
+            else -> NodeKind.BRANCH
+        }
+        val leafKind = when (layer) {
+            0 -> NodeKind.FAR_LEAF
+            1 -> NodeKind.MID_LEAF
+            else -> NodeKind.LEAF
+        }
+
+        var prevMx = Int.MIN_VALUE
+        var prevMy = Int.MIN_VALUE
+        var tipX = startX
+        var tipY = startY
+        var tipDirX = 0f
+        var tipDirY = -1f
+        var tipProg = progBase
+        var tipFlex = 0.30f
+        var step = 0
+
+        for (i in 1..totalSamples) {
+            val u = i.toFloat() / totalSamples // 0..1 along unfurled arc
+            val tt = u * safeMaxT
+            val mt = 1f - tt
+            val fx = mt * mt * startX + 2f * mt * tt * ctrlX + tt * tt * endX
+            val fy = mt * mt * startY + 2f * mt * tt * ctrlY + tt * tt * endY
+
+            val dxdt = 2f * mt * (ctrlX - startX) + 2f * tt * (endX - ctrlX)
+            val dydt = 2f * mt * (ctrlY - startY) + 2f * tt * (endY - ctrlY)
+            val tLen = hypot(dxdt, dydt).coerceAtLeast(0.001f)
+            val dirX = dxdt / tLen
+            val dirY = dydt / tLen
+            var perpX = -dirY
+            var perpY = dirX * aspect
+            val pLen = hypot(perpX, perpY).coerceAtLeast(0.001f)
+            perpX /= pLen
+            perpY /= pLen
+
+            val mx = fx.roundToInt()
+            val my = fy.roundToInt()
+            if (mx == prevMx && my == prevMy) continue
+            step++
+
+            val dx = if (prevMx == Int.MIN_VALUE) dirX.roundToInt() else mx - prevMx
+            val dy = if (prevMy == Int.MIN_VALUE) dirY.roundToInt() else my - prevMy
+            prevMx = mx
+            prevMy = my
+
+            val frondProg = (progBase + tt * estLen * progPerCell * 0.72f).coerceAtMost(1f)
+            val frondFlex = 0.12f + 0.88f * (u * u) * unfurl
+
+            if (mx in 0 until cols && my in 1 until rows &&
+                my <= substrateTopY - 0.8f &&
+                !isInsideLogoExclusion(mx.toFloat(), my.toFloat(), pad = 0.55f)
+            ) {
+                tipX = fx
+                tipY = fy
+                tipDirX = dirX
+                tipDirY = dirY
+                tipProg = frondProg
+                tipFlex = frondFlex
+
+                floraNodes.add(
+                    FloraNode(
+                        x = mx.toFloat(), y = my.toFloat(),
+                        ch = dirChar(dx, dy),
+                        kind = stemKind, side = side,
+                        progress = frondProg, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = frondFlex * 0.72f,
+                        variant = 0,
+                        depth = u * 0.25f,
+                    )
+                )
+
+                // Symmetrical paired pinnae (leaflets) along the unfurled rachis
+                val drawPinnaHere = if (layer == 2) true else (step % 2 == 0)
+                if (u >= 0.12f && u <= 0.96f && drawPinnaHere) {
+                    val v = ((u - 0.12f) / 0.84f).coerceIn(0f, 1f)
+                    val envelope = sin(Math.pow(v.toDouble(), 0.68).toFloat() * PI.toFloat()).coerceIn(0f, 1f)
+                    val rhythmScale = if (step % 2 == 0) 1.0f else 0.72f
+                    val pinnaLen = (maxPinnaLen * envelope * rhythmScale * (0.50f + 0.50f * unfurl)).roundToInt().coerceAtLeast(1)
+
+                    for (pSide in intArrayOf(-1, 1)) {
+                        // Angle pinna slightly forward (~55 deg) along the rachis
+                        val pxDir = perpX * pSide * 0.82f + dirX * 0.52f
+                        val pyDir = perpY * pSide * 0.82f + dirY * 0.52f * aspect
+                        for (k in 1..pinnaLen) {
+                            val lx = (fx + pxDir * k).roundToInt()
+                            val ly = (fy + pyDir * k).roundToInt()
+                            if (lx !in 0 until cols || ly !in 1 until rows) break
+                            if (ly > substrateTopY - 0.8f) break
+                            if (isInsideLogoExclusion(lx.toFloat(), ly.toFloat(), pad = 0.55f)) break
+
+                            val isTipCell = k == pinnaLen
+                            val pCh = when {
+                                isTipCell -> if (pyDir < 0f) '\'' else ','
+                                abs(pxDir) > abs(pyDir) * 1.4f -> '~'
+                                pxDir * pyDir < 0f -> '/'
+                                else -> '\\'
+                            }
+                            val variant = when {
+                                isTipCell -> 2
+                                ly <= my -> 1
+                                else -> 0
+                            }
+                            floraNodes.add(
+                                FloraNode(
+                                    x = lx.toFloat(), y = ly.toFloat(),
+                                    ch = pCh, kind = leafKind, side = side,
+                                    progress = (frondProg + k * 0.008f).coerceAtMost(1f),
+                                    groupId = gid,
+                                    phase = gen.nextFloat() * 6.28f,
+                                    flex = frondFlex + k * 0.09f,
+                                    variant = variant,
+                                    depth = u * 0.35f,
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Signature coiled fiddlehead spiral at the growing tip when not yet fully unfurled!
+        if (layer == 2 && unfurl < 0.96f) {
+            val coilAmount = ((0.96f - unfurl) / 0.74f).coerceIn(0.15f, 1f)
+            val startR = (1.1f + coilAmount * 1.3f).coerceIn(1.0f, 2.5f)
+            val inwardDir = -side
+            val spiralCenterX = tipX + inwardDir * startR * 0.65f
+            val spiralCenterY = tipY + startR * 0.45f * aspect
+            val startAngle = kotlin.math.atan2((tipY - spiralCenterY) / aspect, tipX - spiralCenterX)
+            val turns = (1.1f + coilAmount * 0.85f) * (2f * PI.toFloat())
+            val spiralSteps = (10 + coilAmount * 10f).roundToInt()
+
+            var lastSx = Int.MIN_VALUE
+            var lastSy = Int.MIN_VALUE
+            for (s in 0..spiralSteps) {
+                val su = s.toFloat() / spiralSteps
+                val r = startR * (1f - su * 0.78f)
+                val angle = startAngle + inwardDir * su * turns
+                val sx = (spiralCenterX + cos(angle) * r).roundToInt()
+                val sy = (spiralCenterY + sin(angle) * r * aspect).roundToInt()
+                if (sx == lastSx && sy == lastSy) continue
+                lastSx = sx
+                lastSy = sy
+                if (sx !in 0 until cols || sy !in 1 until rows) continue
+                if (sy > substrateTopY - 0.8f) continue
+                if (isInsideLogoExclusion(sx.toFloat(), sy.toFloat(), pad = 0.55f)) continue
+
+                val isCenterCore = s >= spiralSteps - 1
+                val coilCh = when {
+                    isCenterCore -> '@'
+                    abs(sin(angle)) > 0.65f -> if (cos(angle) > 0f) ')' else '('
+                    else -> '~'
+                }
+                floraNodes.add(
+                    FloraNode(
+                        x = sx.toFloat(), y = sy.toFloat(),
+                        ch = coilCh,
+                        kind = if (isCenterCore) NodeKind.BUD else NodeKind.LEAF,
+                        side = side,
+                        progress = (tipProg + su * 0.04f).coerceAtMost(1f),
+                        groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = tipFlex + 0.08f,
+                        variant = 2,
+                        depth = 0.45f,
+                    )
+                )
+            }
+        }
+
+        if (layer == 2 && anchors != null) {
+            val anchor = SproutAnchor(
+                x = (startX + tipX) * 0.5f,
+                y = (startY + tipY) * 0.5f,
+                side = side,
+            )
+            anchor.tipX = tipX + tipDirX * 1.2f
+            anchor.tipY = tipY + tipDirY * 1.2f
+            anchors.add(anchor)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Bioluminescent Fungi Procedural Generator (PlantStyle.FUNGI)
+    //  - Morning (g ~ 0): tiny closed pinhead buttons emerging above the PCB vias
+    //    and a few young buds along the outer walls.
+    //  - Day -> Evening (g -> 1): slender luminous stipes stretch upward, domed
+    //    caps unfurl with bioluminescent spots & glowing underside gills, and
+    //    tiered shelf-fungi (elfenbankjes) + mycelium tendrils line both flanks
+    //    and top corners while leaving the central KETTEN logo sanctuary clean.
+    // -------------------------------------------------------------------------
+
+    private fun generateFungiFarBackground(
+        rootTopY: Float,
+        farG: Float,
+        gen: Random,
+    ) {
+        val logoTopY = logoExclMinY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val inward = -side
+            val baseX = if (side < 0) cols * 0.16f else cols * 0.84f
+            val capY = (rootTopY - (10f + farG * (rootTopY - logoTopY - 4f))).coerceAtLeast(logoTopY - 4f)
+            addMushroom(
+                baseX = baseX, baseY = rootTopY - 1f,
+                capX = baseX + inward * (2.5f + farG * 3.0f),
+                capY = capY,
+                capRadiusX = 3.2f + farG * 2.2f,
+                capHeight = 2.5f,
+                stemWidth = 1,
+                openFactor = 0.4f + farG * 0.6f,
+                side = side, progBase = 0.24f,
+                gid = allocGroup(gen), layer = 0,
+                gen = Random(4110 + side * 83), anchors = null,
+            )
+        }
+    }
+
+    private fun generateFungiMidground(
+        rootTopY: Float,
+        leftJoinX: Float,
+        rightJoinX: Float,
+        midG: Float,
+        gen: Random,
+    ) {
+        val logoBotY = logoExclMaxY(pad = 1.0f)
+        for (side in intArrayOf(-1, 1)) {
+            val inward = -side
+            val baseX = if (side < 0) leftJoinX + 4.2f else rightJoinX - 4.2f
+            val capY = (rootTopY - (6.5f + midG * (rootTopY - logoBotY - 3.0f))).coerceAtLeast(logoBotY + 3.2f)
+            addMushroom(
+                baseX = baseX, baseY = rootTopY - 0.5f,
+                capX = baseX + inward * (3.2f + midG * 2.8f),
+                capY = capY,
+                capRadiusX = 3.0f + midG * 2.4f,
+                capHeight = 2.6f,
+                stemWidth = 1,
+                openFactor = 0.35f + midG * 0.65f,
+                side = side, progBase = 0.22f,
+                gid = allocGroup(gen), layer = 1,
+                gen = Random(4210 + side * 107), anchors = null,
+            )
+        }
+    }
+
+    private fun generateFungiSide(
+        footX: Float,
+        footY: Float,
+        side: Int,
+        g: Float,
+        anchors: MutableList<SproutAnchor>,
+        gen: Random,
+    ) {
+        val inward = -side
+        val outward = side
+        val logoTopY = logoExclMinY(pad = 0.8f)
+        val logoBotY = logoExclMaxY(pad = 0.8f)
+
+        progPerCell = 0.76f / (footY - 4f).coerceAtLeast(16f)
+
+        // 1. Primary Hero Bioluminescent Mushroom rising from the PCB root junction
+        val heroTargetY = (logoBotY + 2.6f).coerceIn(rows * 0.54f, footY - 8f)
+        val heroCapY = (footY - 4.5f) + (heroTargetY - (footY - 4.5f)) * g
+        val heroCapX = footX + inward * (1.2f + g * 3.8f)
+        addMushroom(
+            baseX = footX, baseY = footY,
+            capX = heroCapX, capY = heroCapY,
+            capRadiusX = 2.2f + g * 4.4f,
+            capHeight = 1.8f + g * 2.4f,
+            stemWidth = if (g > 0.55f) 2 else 1,
+            openFactor = g,
+            side = side, progBase = 0.22f,
+            gid = allocGroup(gen), layer = 2,
+            gen = Random(4410 + side * 127), anchors = anchors,
+        )
+
+        // 2. Companion Medium Mushroom curving inward beneath the logo
+        if (g > 0.14f) {
+            val cG = ((g - 0.14f) / 0.86f).coerceIn(0f, 1f)
+            val compBaseX = footX + inward * 3.2f
+            val compCapY = (footY - (3.5f + cG * 5.8f)).coerceAtLeast(logoBotY + 3.5f)
+            addMushroom(
+                baseX = compBaseX, baseY = footY,
+                capX = compBaseX + inward * (2.6f + cG * 4.2f),
+                capY = compCapY,
+                capRadiusX = 1.8f + cG * 3.0f,
+                capHeight = 1.6f + cG * 1.6f,
+                stemWidth = 1,
+                openFactor = cG,
+                side = side, progBase = 0.21f,
+                gid = allocGroup(gen), layer = 2,
+                gen = Random(4420 + side * 139), anchors = anchors,
+            )
+        }
+
+        // 3. Outer Baby Pinhead Mushroom tucked near the outer edge
+        if (g > 0.28f) {
+            val bG = ((g - 0.28f) / 0.72f).coerceIn(0f, 1f)
+            val babyX = (footX + outward * 2.8f).coerceIn(1.5f, cols - 2.5f)
+            addMushroom(
+                baseX = babyX, baseY = footY,
+                capX = babyX + outward * 0.6f,
+                capY = (footY - (3.0f + bG * 4.2f)).coerceAtLeast(logoBotY + 4.0f),
+                capRadiusX = 1.6f + bG * 1.8f,
+                capHeight = 1.5f + bG * 0.9f,
+                stemWidth = 1,
+                openFactor = bG * 0.75f,
+                side = side, progBase = 0.20f,
+                gid = allocGroup(gen), layer = 2,
+                gen = Random(4430 + side * 149), anchors = anchors,
+            )
+        }
+
+        // 4. Climbing Luminous Mycelium Hyphae along the Outer Screen Edge connecting the Shelf-Fungi Tiers
+        val wallX = if (side < 0) 0.6f else cols - 1.6f
+        val hyphaeTopY = (footY - (10f + g * (footY - 3.5f))).coerceAtLeast(2.5f)
+        val hyStart = footY.roundToInt() - 1
+        val hyEnd = hyphaeTopY.roundToInt()
+        val hyGid = allocGroup(gen)
+        for (y in hyStart downTo hyEnd) {
+            val u = ((hyStart - y).toFloat() / (hyStart - hyEnd).coerceAtLeast(1)).coerceIn(0f, 1f)
+            val wobble = sin(u * 11f + side) * 1.1f
+            val hx = (wallX + inward * (0.6f + wobble * 0.5f + 0.5f)).roundToInt().coerceIn(0, cols - 1)
+            if (isInsideLogoExclusion(hx.toFloat(), y.toFloat(), pad = 0.55f)) continue
+            floraNodes.add(
+                FloraNode(
+                    x = hx.toFloat(), y = y.toFloat(),
+                    ch = if (y % 4 == 0) ':' else '│',
+                    kind = NodeKind.TRUNK_3D, side = side,
+                    progress = 0.22f + 0.75f * u,
+                    groupId = hyGid, phase = gen.nextFloat() * 6.28f,
+                    flex = 0.08f, shade = 0.4f, thick = 0.25f, variant = 6,
+                )
+            )
+        }
+
+        // 5. Tiered Shelf-Fungi (Elfenbankjes) Clinging to the Left & Right Walls + Top Corners
+        val shelfSpecs = arrayOf(
+            // (yFraction, minG, reachMax, heightMax)
+            floatArrayOf(0.56f, 0.08f, 6.2f, 2.8f), // lower-mid flank shelf
+            floatArrayOf(0.32f, 0.22f, 6.8f, 3.0f), // upper-mid flank shelf (above logo)
+            floatArrayOf(0.20f, 0.34f, 8.2f, 3.3f), // upper corner hero shelf
+            floatArrayOf(0.10f, 0.48f, 7.0f, 2.8f), // top corner crown shelf
+        )
+        for (idx in shelfSpecs.indices) {
+            val spec = shelfSpecs[idx]
+            val minG = spec[1]
+            if (g <= minG) continue
+            val localG = ((g - minG) / (1f - minG)).coerceIn(0f, 1f)
+            val sy = (rows * spec[0]).let { rawY ->
+                // Keep middle shelves cleanly outside logo vertical span if they would collide
+                if (rawY in (logoTopY - 0.5f)..(logoBotY + 0.5f)) logoTopY - 2.2f else rawY
+            }.coerceIn(3.5f, footY - 4.0f)
+
+            addShelfFungus(
+                wallX = wallX,
+                wallY = sy,
+                reachX = 2.2f + localG * spec[2],
+                capHeight = 1.4f + localG * (spec[3] - 1.4f),
+                openFactor = localG,
+                side = side,
+                progBase = (0.35f + idx * 0.16f).coerceAtMost(0.92f),
+                gid = allocGroup(gen),
+                gen = Random(4500 + side * 173 + idx * 37),
+                anchors = anchors,
+            )
+
+            // Secondary nested baby bracket tucked just below each larger shelf at higher growth
+            if (localG > 0.45f) {
+                val subG = ((localG - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                addShelfFungus(
+                    wallX = wallX,
+                    wallY = (sy + 2.8f).coerceAtMost(footY - 3.5f),
+                    reachX = 1.8f + subG * (spec[2] * 0.55f),
+                    capHeight = 1.2f + subG * 0.9f,
+                    openFactor = subG,
+                    side = side,
+                    progBase = (0.33f + idx * 0.16f).coerceAtMost(0.90f),
+                    gid = allocGroup(gen),
+                    gen = Random(4550 + side * 181 + idx * 43),
+                    anchors = null,
+                )
+            }
+        }
+
+        // 6. Upper Canopy Arching Bioluminescent Bell-Mushroom (sprouts directly from upper wall shelf!)
+        if (g > 0.36f) {
+            val topG = ((g - 0.36f) / 0.64f).coerceIn(0f, 1f)
+            val topBaseX = wallX + inward * 0.8f
+            val topBaseY = (rows * 0.20f).coerceAtMost(logoTopY - 2.2f).coerceAtLeast(7.0f)
+            val topCapX = cols * 0.5f + side * (cols * (0.28f - topG * 0.11f))
+            val topCapY = (topBaseY - 4.2f - topG * 4.2f).coerceAtLeast(3.2f)
+            addMushroom(
+                baseX = topBaseX, baseY = topBaseY,
+                capX = topCapX, capY = topCapY,
+                capRadiusX = 2.6f + topG * 3.8f,
+                capHeight = 1.8f + topG * 1.7f,
+                stemWidth = 1,
+                openFactor = topG,
+                side = side, progBase = 0.82f,
+                gid = allocGroup(gen), layer = 2,
+                gen = Random(4610 + side * 199), anchors = anchors,
+            )
+        }
+    }
+
+    /**
+     * Draws a single bioluminescent mushroom: curved pale 3D stipe, domed cap with glowing
+     * bioluminescent spots, and softly pulsing vertical gills tucked underneath the cap rim.
+     */
+    private fun addMushroom(
+        baseX: Float,
+        baseY: Float,
+        capX: Float,
+        capY: Float,
+        capRadiusX: Float,
+        capHeight: Float,
+        stemWidth: Int,
+        openFactor: Float,
+        side: Int,
+        progBase: Float,
+        gid: Int,
+        layer: Int,
+        gen: Random,
+        anchors: MutableList<SproutAnchor>?,
+    ) {
+        val ctrlX = (baseX + capX) * 0.5f - side * 1.4f
+        val ctrlY = (baseY + capY) * 0.52f
+        val samples = (hypot(capX - baseX, capY - baseY) * 1.8f).roundToInt().coerceIn(6, 48)
+        val stemKind = when (layer) {
+            0 -> NodeKind.FAR_VINE
+            1 -> NodeKind.MID_STALK
+            else -> NodeKind.TRUNK_3D
+        }
+        val capKind = when (layer) {
+            0 -> NodeKind.FAR_LEAF
+            1 -> NodeKind.MID_LEAF
+            else -> NodeKind.FUNGI_CAP
+        }
+        val gillKind = when (layer) {
+            0 -> NodeKind.FAR_VINE
+            1 -> NodeKind.MID_STALK
+            else -> NodeKind.FUNGI_GILL
+        }
+
+        // 1. Curved Luminous Stipe (Stem)
+        var prevSx = Int.MIN_VALUE
+        var prevSy = Int.MIN_VALUE
+        for (i in 0..samples) {
+            val t = i.toFloat() / samples
+            val mt = 1f - t
+            val sx = mt * mt * baseX + 2f * mt * t * ctrlX + t * t * capX
+            val sy = mt * mt * baseY + 2f * mt * t * ctrlY + t * t * capY
+            val ix = sx.roundToInt()
+            val iy = sy.roundToInt()
+            if (ix == prevSx && iy == prevSy) continue
+            val dx = if (prevSx == Int.MIN_VALUE) 0 else ix - prevSx
+            val dy = if (prevSy == Int.MIN_VALUE) -1 else iy - prevSy
+            prevSx = ix
+            prevSy = iy
+
+            val stipeProg = (progBase + t * 0.24f).coerceAtMost(0.96f)
+            val stipeFlex = 0.05f + 0.22f * (t * t)
+            val wCols = if (t < 0.35f) stemWidth else 1
+            for (w in 0 until wCols) {
+                val tx = (ix + w - wCols / 2).coerceIn(0, cols - 1)
+                if (iy !in 1 until rows || iy > substrateTopY - 0.6f) continue
+                if (isInsideLogoExclusion(tx.toFloat(), iy.toFloat(), pad = 0.55f)) continue
+                val shade = if (wCols == 1) 0.55f else (w.toFloat() / (wCols - 1)) * 2f - 1f
+                floraNodes.add(
+                    FloraNode(
+                        x = tx.toFloat(), y = iy.toFloat(),
+                        ch = if (wCols >= 2) (if (w == 0) '(' else ')') else dirChar(dx, dy),
+                        kind = stemKind, side = side,
+                        progress = stipeProg, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = stipeFlex, shade = shade, thick = 0.35f,
+                        variant = 6, // pale luminous fungi stipe
+                    )
+                )
+            }
+        }
+
+        // 2. Domed Bioluminescent Cap + Underside Gills
+        val rx = (capRadiusX * (0.32f + 0.68f * openFactor)).coerceAtLeast(1.1f)
+        val ry = (capHeight * (0.55f + 0.45f * openFactor)).coerceAtLeast(1.1f)
+        val capProg = (progBase + 0.26f).coerceAtMost(0.99f)
+        val capFlex = 0.26f
+        val riX = rx.roundToInt().coerceAtLeast(1)
+        val riY = ry.roundToInt().coerceAtLeast(1)
+        val cxi = capX.roundToInt()
+        val cyi = capY.roundToInt()
+
+        for (dy in -riY..0) {
+            val v = (-dy).toFloat() / riY.toFloat() // 0 at rim, 1 at apex
+            val halfSpan = (rx * kotlin.math.sqrt((1f - v * v * 0.88f).coerceAtLeast(0.05f))).roundToInt()
+            for (dx in -halfSpan..halfSpan) {
+                val px = cxi + dx
+                val py = cyi + dy
+                if (px !in 0 until cols || py !in 1 until rows) continue
+                if (py > substrateTopY - 0.8f) continue
+                if (isInsideLogoExclusion(px.toFloat(), py.toFloat(), pad = 0.55f)) continue
+
+                val normX = if (halfSpan == 0) 0f else dx.toFloat() / halfSpan.toFloat()
+                val isRim = dy == 0
+                val isApex = dy == -riY
+                val isEdge = abs(dx) == halfSpan
+                val isSpot = layer == 2 && !isRim && !isEdge && abs(dx + dy * 2) % 3 == 1 && openFactor > 0.25f
+
+                val ch = when {
+                    isSpot -> if ((dx + py) % 2 == 0) '°' else '*'
+                    isApex -> if (halfSpan <= 1) '^' else '_'
+                    isEdge && isRim -> if (dx < 0) '(' else ')'
+                    isEdge -> if (dx < 0) '/' else '\\'
+                    isRim -> '_'
+                    v > 0.55f -> '~'
+                    else -> '▒'
+                }
+                val capVariant = when {
+                    isSpot -> 3 // glowing bioluminescent spot!
+                    isApex || v > 0.65f -> 2 // bright sunlit/biolum crown
+                    isEdge || isRim -> 0 // deep cap rim
+                    else -> 1 // rich main dome
+                }
+                floraNodes.add(
+                    FloraNode(
+                        x = px.toFloat(), y = py.toFloat(),
+                        ch = ch, kind = capKind, side = side,
+                        progress = capProg, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = capFlex,
+                        shade = 1f - abs(normX),
+                        variant = capVariant,
+                        depth = 0.35f,
+                    )
+                )
+            }
+        }
+
+        // Glowing underside spore gills beneath the open cap rim
+        if (openFactor > 0.25f && riX >= 2) {
+            val gillHalf = (riX - 1).coerceAtLeast(1)
+            val gillY = cyi + 1
+            if (gillY in 1 until rows && gillY <= substrateTopY - 0.8f) {
+                for (dx in -gillHalf..gillHalf) {
+                    if (dx == 0) continue // stipe attachment
+                    val gx = cxi + dx
+                    if (gx !in 0 until cols) continue
+                    if (isInsideLogoExclusion(gx.toFloat(), gillY.toFloat(), pad = 0.55f)) continue
+                    floraNodes.add(
+                        FloraNode(
+                            x = gx.toFloat(), y = gillY.toFloat(),
+                            ch = if (abs(dx) % 2 == 0) '|' else ':',
+                            kind = gillKind, side = side,
+                            progress = (capProg + 0.02f).coerceAtMost(1f),
+                            groupId = gid, phase = gen.nextFloat() * 6.28f,
+                            flex = capFlex, variant = 1,
+                        )
+                    )
+                }
+            }
+        }
+
+        if (layer == 2 && anchors != null) {
+            val anchor = SproutAnchor(x = capX, y = (capY + 1.2f).coerceAtMost(substrateTopY - 1.5f), side = side)
+            anchor.tipX = capX
+            anchor.tipY = (capY - ry - 1.0f).coerceAtLeast(1.5f)
+            anchors.add(anchor)
+        }
+    }
+
+    /**
+     * Draws a half-dome bracket/shelf fungus (elfenbankje) growing inward from the left or right screen wall,
+     * with concentric cap ridges, glowing spots, and bioluminescent gills underneath.
+     */
+    private fun addShelfFungus(
+        wallX: Float,
+        wallY: Float,
+        reachX: Float,
+        capHeight: Float,
+        openFactor: Float,
+        side: Int,
+        progBase: Float,
+        gid: Int,
+        gen: Random,
+        anchors: MutableList<SproutAnchor>?,
+    ) {
+        val inward = -side
+        val maxDx = reachX.roundToInt().coerceIn(2, 11)
+        val maxDy = capHeight.roundToInt().coerceIn(1, 4)
+        val wx = wallX.roundToInt()
+        val wy = wallY.roundToInt()
+
+        for (dy in -maxDy..0) {
+            val v = (-dy).toFloat() / maxDy.toFloat()
+            val span = (maxDx * kotlin.math.sqrt((1f - v * v * 0.85f).coerceAtLeast(0.08f))).roundToInt().coerceAtLeast(1)
+            for (stepX in 0..span) {
+                val px = wx + inward * stepX
+                val py = wy + dy
+                if (px !in 0 until cols || py !in 1 until rows) continue
+                if (py > substrateTopY - 0.8f) continue
+                if (isInsideLogoExclusion(px.toFloat(), py.toFloat(), pad = 0.6f)) break
+
+                val isRim = dy == 0
+                val isApex = dy == -maxDy
+                val isTip = stepX == span
+                val isSpot = !isRim && !isTip && stepX > 0 && (stepX + dy) % 3 == 0 && openFactor > 0.3f
+
+                val ch = when {
+                    isSpot -> '°'
+                    isApex -> '_'
+                    isTip && isRim -> if (inward > 0) ')' else '('
+                    isTip -> if (inward > 0) '\\' else '/'
+                    isRim -> '='
+                    stepX % 2 == 0 -> '▒'
+                    else -> '~'
+                }
+                val variant = when {
+                    isSpot -> 3
+                    isApex || v > 0.6f -> 2
+                    isTip || isRim -> 0
+                    else -> 1
+                }
+                floraNodes.add(
+                    FloraNode(
+                        x = px.toFloat(), y = py.toFloat(),
+                        ch = ch, kind = NodeKind.FUNGI_CAP, side = side,
+                        progress = progBase, groupId = gid,
+                        phase = gen.nextFloat() * 6.28f,
+                        flex = 0.08f + (stepX.toFloat() / maxDx) * 0.14f,
+                        shade = 1f - (stepX.toFloat() / maxDx),
+                        variant = variant,
+                        depth = 0.30f,
+                    )
+                )
+            }
+        }
+
+        // Glowing gills tucked beneath the shelf bracket
+        val gillY = wy + 1
+        if (openFactor > 0.25f && gillY in 1 until rows && gillY <= substrateTopY - 0.8f) {
+            for (stepX in 1 until maxDx) {
+                val gx = wx + inward * stepX
+                if (gx !in 0 until cols) continue
+                if (isInsideLogoExclusion(gx.toFloat(), gillY.toFloat(), pad = 0.6f)) break
+                floraNodes.add(
+                    FloraNode(
+                        x = gx.toFloat(), y = gillY.toFloat(),
+                        ch = if (stepX % 2 == 0) '|' else ':',
+                        kind = NodeKind.FUNGI_GILL, side = side,
+                        progress = (progBase + 0.02f).coerceAtMost(1f),
+                        groupId = gid, phase = gen.nextFloat() * 6.28f,
+                        flex = 0.10f + (stepX.toFloat() / maxDx) * 0.12f,
+                        variant = 1,
+                    )
+                )
+            }
+        }
+
+        if (anchors != null) {
+            val tipX = (wx + inward * (maxDx * 0.65f)).coerceIn(1f, cols - 2f)
+            val anchor = SproutAnchor(x = tipX, y = (wy + 1.4f).coerceAtMost(substrateTopY - 1.5f), side = side)
+            anchor.tipX = (wx + inward * (maxDx + 1.0f)).coerceIn(1f, cols - 2f)
+            anchor.tipY = (wy - 0.6f).coerceAtLeast(1.5f)
+            anchors.add(anchor)
+        }
+    }
+
     /**
      * Generates the main framing vine following the signature Ketten arch:
      * - Morning (g ~ 0): slender 1-cell vine with NO branches, only initial leaves & buds at fixed nodes.
@@ -4012,9 +5440,18 @@ class KettenAsciiScene {
                 }
             }
 
-            // Local warm rim-lighting from nearby pulsing bloom lights (only computed for foreground bark/leaves/roots)
+            // Local warm rim-lighting from nearby pulsing bloom lights (only computed for foreground flora)
             var lightIllum = 0f
-            if (hasLights && passLayer == 2 && (n.kind == NodeKind.TRUNK_3D || n.kind == NodeKind.LEAF || n.kind == NodeKind.BRANCH || n.kind == NodeKind.ROOT_ORGANIC)) {
+            if (hasLights && passLayer == 2 && (
+                    n.kind == NodeKind.TRUNK_3D ||
+                    n.kind == NodeKind.LEAF ||
+                    n.kind == NodeKind.BANANA_LEAF ||
+                    n.kind == NodeKind.FUNGI_CAP ||
+                    n.kind == NodeKind.FUNGI_GILL ||
+                    n.kind == NodeKind.BRANCH ||
+                    n.kind == NodeKind.ROOT_ORGANIC
+                )
+            ) {
                 for (li in 0 until ambientLights.size) {
                     val l = ambientLights[li]
                     val dx = cx - l.curX
@@ -4124,14 +5561,36 @@ class KettenAsciiScene {
                     val even = n.thick
                     val lift = if (s >= 0f) 1.15f + 0.30f * s else 1.0f + 0.30f * s * (1f - 0.75f * even)
                     val isBananaSheath = n.variant == 2 || n.variant == 3
+                    val isBambooCulm = n.variant == 4
+                    val isBambooNode = n.variant == 5
+                    val isFungiStipe = n.variant == 6
                     val barkDesat = when (n.variant) {
                         2 -> 0.16f // fresh green banana pseudostem sheath
                         3 -> 0.34f // warmer fibrous lower sheath
+                        4 -> 0.08f // vibrant jade/emerald bamboo culm
+                        5 -> 0.18f // bright bamboo internode ring
+                        6 -> 0.62f // pale luminous fungi stipe
                         else -> 0.50f
                     }
-                    baseCol = barkTone(baseCol, barkDesat, lift + 0.18f * even)
+                    val extraLift = when (n.variant) {
+                        5 -> 0.34f
+                        6 -> 0.32f
+                        else -> 0.18f * even
+                    }
+                    baseCol = barkTone(baseCol, barkDesat, lift + extraLift)
                     if (isBananaSheath && n.variant == 2) {
                         baseCol = SpectralRecipe.lerpColor(baseCol, colors.leaf, 0.24f)
+                    } else if (isBambooCulm) {
+                        baseCol = SpectralRecipe.lerpColor(
+                            baseCol,
+                            if (s > 0.25f) colors.leafBright else colors.leaf,
+                            0.36f,
+                        )
+                    } else if (isBambooNode) {
+                        baseCol = SpectralRecipe.lerpColor(baseCol, colors.trunkRimWarm, 0.52f)
+                        if (pulseHit > 0.25f) glow = 2 else if (s > 0.3f) glow = 1
+                    } else if (isFungiStipe) {
+                        baseCol = SpectralRecipe.lerpColor(baseCol, colors.logoHigh, 0.22f)
                     }
                     // Warm rim-light on the inner edge of the cylinder (enhanced when lights are near!)
                     val rimFactor = ((s - 0.35f) / 0.65f).coerceIn(0f, 1f)
@@ -4237,6 +5696,57 @@ class KettenAsciiScene {
                             SpectralRecipe.lerpColor(baseLeaf, colors.trunkRimWarm, lightIllum * 0.62f)
                         }
                         else -> baseLeaf
+                    }
+                }
+                NodeKind.FUNGI_CAP -> {
+                    val biolumBreath = if (config.lightsEnabled) {
+                        (sin(animElapsed * 1.45 + n.phase).toFloat() * 0.5f + 0.5f) * vitality
+                    } else {
+                        0.60f * vitality
+                    }
+                    var capCol = when (n.variant) {
+                        0 -> SpectralRecipe.lerpColor(colors.trunkCore, colors.lightDim, 0.52f)
+                        2 -> SpectralRecipe.lerpColor(colors.lightMid, colors.warmOrbHalo, 0.38f)
+                        3 -> SpectralRecipe.lerpColor(colors.lightHigh, colors.pulseCore, 0.45f + biolumBreath * 0.45f)
+                        else -> SpectralRecipe.lerpColor(colors.leaf, colors.lightMid, 0.48f)
+                    }
+                    if (n.variant == 3) {
+                        glow = if (pulseHit > 0.30f || biolumBreath > 0.72f) 2 else 1
+                    }
+                    val boost = max(pulseHit, touchBoost)
+                    col = when {
+                        boost > 0.15f -> {
+                            if (boost > 0.50f) glow = max(glow, 1)
+                            SpectralRecipe.lerpColor(capCol, colors.pulseCore, boost * 0.85f)
+                        }
+                        lightIllum > 0.15f -> {
+                            SpectralRecipe.lerpColor(capCol, colors.warmOrbCore, lightIllum * 0.55f)
+                        }
+                        else -> capCol
+                    }
+                }
+                NodeKind.FUNGI_GILL -> {
+                    val gillBreath = if (config.lightsEnabled) {
+                        (sin(animElapsed * 1.85 + n.phase).toFloat() * 0.5f + 0.5f) * vitality
+                    } else {
+                        0.55f * vitality
+                    }
+                    val baseGill = SpectralRecipe.lerpColor(colors.pulseTrail, colors.lightHigh, 0.35f + gillBreath * 0.45f)
+                    val boost = max(pulseHit, touchBoost)
+                    col = when {
+                        boost > 0.14f -> {
+                            glow = if (boost > 0.40f) 2 else 1
+                            SpectralRecipe.lerpColor(baseGill, colors.pulseCore, boost * 0.92f)
+                        }
+                        isCharging && gillBreath > 0.65f -> {
+                            glow = 2
+                            colors.pulseCore
+                        }
+                        gillBreath > 0.68f -> {
+                            glow = 1
+                            baseGill
+                        }
+                        else -> baseGill
                     }
                 }
                 NodeKind.CANOPY_HANG -> {

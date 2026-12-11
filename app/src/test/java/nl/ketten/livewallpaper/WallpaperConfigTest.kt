@@ -11,8 +11,14 @@ class WallpaperConfigTest {
         assertEquals(PlantStyle.VINES, PlantStyle.fromPref(null))
         assertEquals(PlantStyle.VINES, PlantStyle.fromPref("unknown"))
         assertEquals(PlantStyle.BANANA, PlantStyle.fromPref("banana"))
+        assertEquals(PlantStyle.BAMBOO, PlantStyle.fromPref("bamboo"))
+        assertEquals(PlantStyle.FERN, PlantStyle.fromPref("fern"))
+        assertEquals(PlantStyle.FUNGI, PlantStyle.fromPref("fungi"))
         assertEquals(PlantStyle.BANANA, PlantStyle.VINES.next())
-        assertEquals(PlantStyle.VINES, PlantStyle.BANANA.next())
+        assertEquals(PlantStyle.BAMBOO, PlantStyle.BANANA.next())
+        assertEquals(PlantStyle.FERN, PlantStyle.BAMBOO.next())
+        assertEquals(PlantStyle.FUNGI, PlantStyle.FERN.next())
+        assertEquals(PlantStyle.VINES, PlantStyle.FUNGI.next())
     }
 
     @Test

@@ -98,7 +98,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         config = WallpaperPrefs.loadConfig(this)
+        var hasDemoOverride = false
+        intent?.getStringExtra("demo_plant")?.let { plantArg ->
+            config = config.copy(plantStyle = PlantStyle.fromPref(plantArg))
+            hasDemoOverride = true
+        }
+        intent?.getIntExtra("demo_minutes", -1)?.takeIf { it >= 0 }?.let { mins ->
+            config = config.copy(useSystemTime = false, simulatedMinutes = mins)
+            hasDemoOverride = true
+        }
         bindUiFromConfig()
+        if (hasDemoOverride) {
+            previewView.applyPreviewOverride(config)
+        } else {
+            previewView.applyConfig(config)
+        }
         setupListeners(launchedFromPicker)
     }
 
