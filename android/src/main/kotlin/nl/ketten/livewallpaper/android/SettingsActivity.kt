@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 
 /**
  * Launcher activity and the wallpaper's settings (SDD §3.3, §3.5). Every change is written to SharedPreferences at
- * once; the wallpaper picks it up through its listener. Biome, gyro and weather follow in phases 7–9.
+ * once; the wallpaper picks it up through its listener. Biome and weather follow in phases 7 and 9.
  * Built in code: a plain list of rows in the colours of the wallpaper, no support libraries.
  */
 class SettingsActivity : Activity() {
@@ -93,6 +93,7 @@ class SettingsActivity : Activity() {
             R.string.season, listOf<Season?>(null) + Season.values(), s.seasonMode, { seasonName(it) }
         ) { v -> Settings.edit(this) { if (v == null) remove(Settings.SEASON) else putString(Settings.SEASON, v.name) } }
         slider(R.string.night_dim, (s.nightDim * 100).roundToInt(), 70) { v -> Settings.edit(this) { putFloat(Settings.NIGHT_DIM, v / 100f) } }
+        gyroSwitch(s.gyroEnabled)
 
         // Clock
         header(R.string.section_clock)
@@ -209,6 +210,38 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(12), 0, dp(12))
             setOnCheckedChangeListener { _, v -> onChange(v) }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    /**
+     * Gyro perspective (SDD §3.3, REQ-14): opt-in, with the battery warning before it goes on; without a rotation
+     * sensor the switch is off and disabled, with "Not available on this device".
+     */
+    private fun gyroSwitch(value: Boolean) {
+        val available = GyroController(this).available
+        val sw = Switch(this).apply {
+            text = getString(if (available) R.string.gyro else R.string.gyro_unavailable)
+            textSize = 15f
+            setTextColor(if (available) LIGHT else DIM)
+            isChecked = value && available
+            isEnabled = available
+            thumbTintList = android.content.res.ColorStateList.valueOf(LIGHT)
+            trackTintList = android.content.res.ColorStateList.valueOf(MID)
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        sw.setOnCheckedChangeListener { b, on ->
+            if (!on) {
+                Settings.edit(this) { putBoolean(Settings.GYRO, false) }
+                return@setOnCheckedChangeListener
+            }
+            AlertDialog.Builder(this)
+                .setTitle(R.string.gyro)
+                .setMessage(R.string.gyro_warning)
+                .setPositiveButton(R.string.gyro_turn_on) { _, _ -> Settings.edit(this) { putBoolean(Settings.GYRO, true) } }
+                .setNegativeButton(android.R.string.cancel) { _, _ -> b.isChecked = false }
+                .setOnCancelListener { b.isChecked = false }
+                .show()
+        }
+        list.addView(sw, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     /** A row with the title left and the current value right; tapping opens a list to choose from. */

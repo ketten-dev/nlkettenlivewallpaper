@@ -53,4 +53,7 @@ interface WallpaperEvents {
 
     /** The keyguard came up or went away (SDD §5.4). */
     fun lockChanged() {}
+
+    /** Gyro horizon −1..1 per axis (SDD §3.1); 0, 0 when the gyro stops. */
+    fun horizonChanged(x: Float, y: Float) {}
 }

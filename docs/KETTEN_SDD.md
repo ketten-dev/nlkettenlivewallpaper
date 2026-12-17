@@ -267,8 +267,8 @@ Zo blijft elk effect binnen het palet. Er worden geen vooraf geditherde PNG's ge
 
 ### 4.4 Typografie en logo
 
-- Pixelfont met OFL-licentie (standaard *Silkscreen*, tenzij de eigenaar in `docs/DECISIONS.md` een ander kiest), gerenderd via gdx-freetype met `mono = true` (geen anti-aliasing), op een grootte in hele art-pixels. Wordt aangemaakt bij `create` en bij wijziging van het formaat. Neem `OFL.txt` op in de assets.
-- **Logo:** `logo_ketten_mark.png` (50×39 px) en `logo_ketten_mark_small.png` (26×18 px, dezelfde schakel op halve schaal en net zo scherp), beide uit `tools/make_icon.py`. Het zijn grijswaardenkaarten: pixelwaarde / 255 = intensiteit, en 0 betekent niets tekenen. Ze worden in de intensiteit-FBO getekend, Nearest, zodat de palet-pass ze net zo kleurt als de rest van de scène. De maximale hoogte is `0.054 · FBO-hoogte`: zo blijft het logo binnen het HUD-blok en vrij van het woord `KETTEN`. Past het grote logo daarin, dan wordt het getekend met schaal `m = floor(maxhoogte / 39)`; anders het kleine met `m = max(1, floor(maxhoogte / 18))`. Direct eronder staat het woord `KETTEN` in het pixelfont (tint 4). Ontbreken de bestanden, dan alleen het woord.
+- Lettertype *VT323* (OFL; keuze van de eigenaar, 17-12-2026, vervangt Silkscreen), via gdx-freetype met anti-aliasing en Linear-filter, op schermresolutie. Wordt aangemaakt bij `create` en bij wijziging van het formaat. `OFL-VT323.txt` staat in de assets.
+- **Geen logo in de HUD (eigenaar, 17-12-2026):** alle HUD-tekst staat in *VT323* (OFL, `fonts/OFL-VT323.txt`), op schermresolutie getekend en geschaald op kapitaalhoogte. `KETTEN` staat in reliëf: een extrusie van 0.4 × de kapitaalhoogte in lagen van 1 px, met direct achter het voorvlak een donkere contour en daarna zijkanten van net onder teksthelderheid naar tint 1, en een lichte bovenrand (tint 5). De achterkant van het reliëf beweegt mee met de parallax (gyro en swipe), het voorvlak blijft staan (REQ-11). `logo_ketten_mark*.png` blijven als bestand bestaan voor het merk, maar de wallpaper gebruikt ze niet meer.
 
 ---
 
@@ -332,8 +332,7 @@ Logo, subtitel en HUD vormen samen **één blok** van 0.26h hoog en 0.70w breed,
 
 | Element | Offset | Tint |
 |---|---|---|
-| Kettingschakel (`logo_ketten_mark.png`) | +0.100h (midden) | uit het bestand |
-| `KETTEN` (pixelfont) | +0.062h | 4 |
+| `KETTEN` (pixelfont, in reliëf; geen logo meer) | +0.080h | 4 |
 | — ORGANIC // HARDWARE — | +0.037h | 3 |
 | Tijd `HH:mm` | −0.005h | 4 |
 | Datum | −0.045h | 3 |
@@ -351,7 +350,7 @@ De standaard is `LOW`, omdat launchers het raster van boven naar beneden vullen:
 
 **Vrije zones (gelden voor alle lagen, alle biomen, elk tijdstip)**
 
-1. **HUD-blok** plus een marge van 2 art-pixels: geen vegetatie. De generator behandelt de zone als obstakel, zodat planten er omheen groeien en niet worden afgeknipt. Ook neerslag en deeltjes slaan de zone over.
+1. **HUD-blok:** planten groeien er doorheen, maar achter elk element (logo en elke niet-lege regel) ligt een schaduw. Dat is een rechthoek met een marge van 6 × 3 art-pixels (× k) en een zachte rand van 10 art-pixels. Daarin houden planten 14 % van hun licht (`veg.frag`), zodat de tekst altijd afsteekt. Neerslag en deeltjes slaan het hele blok over. Besluit van de eigenaar, 17-12-2026; zie `docs/DECISIONS.md`.
 2. **Cutout-zone:** de cutout-rechthoeken uit `Display.getCutout()` plus marge, en minimaal de bovenste 48 dp (statusbalk). Geen vegetatie.
 3. **HUD-tekst** blijft buiten de onderste 48 dp (navigatiebalk).
 
@@ -510,7 +509,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 **Runtime-assets (`assets/` in de projectroot, gedeeld door Android en desktop)**
 
 - `logo_ketten_mark.png`: kopieer uit `docs/brand/` (gemaakt met `tools/make_icon.py`; niet zelf hertekenen).
-- `fonts/Silkscreen-Regular.ttf` + `fonts/OFL.txt` (staan er al).
+- `fonts/VT323-Regular.ttf` + `fonts/OFL-VT323.txt` (keuze van de eigenaar, 17-12-2026; vervangt Silkscreen).
 - Shaders: `shaders/vegetation.vert/.frag`, `shaders/pcb.vert/.frag`, `shaders/palette.frag`.
 
 **Referentiemateriaal (Google Drive, alleen als stijlvoorbeeld, niet in de app):**
@@ -576,7 +575,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 | REQ-03 | Art-pixels zijn exact `pixelSize × pixelSize` | R: elk blok van N×N is uniform, voor N = 1..4 |
 | REQ-04 | `g(t)` volgens §6.1 | U: 07:00→0, 14:30→0.5, 22:00→1, 02:30→0.5; continu rond 07:00, 22:00 en middernacht |
 | REQ-05 | Fasering per laag volgens §6.1 | U: `v_i` op grenswaarden; R: zichtbare dekking per laag neemt toe van achter naar voren |
-| REQ-06 | Geen vegetatie in de vrije zones (§5.3), in elke combinatie; alleen achtergrond A (onder tint 1) mag achter de HUD | R: bij g = 1 met HUD uit bevat de zone alleen paletkleur 0 en 1 |
+| REQ-06 | Geen vegetatie in de bovenmarge; achter de HUD-tekst blijven planten donker (§5.3), in elke combinatie | U: geen vertex in de bovenmarge. R: bij g = 1 met HUD uit haalt geen pixel in de HUD-schaduw de helderheid van tekst (groen > 0x80) |
 | REQ-07 | Determinisme: dezelfde invoer geeft hetzelfde beeld; een nieuwe dag geeft andere groei met dezelfde basis | R: twee exports identiek; U: basisgeometrie gelijk voor verschillende `dayKey` |
 | REQ-08 | Seizoen uit de datum, inclusief de grenzen | U: 28-02/01-03, 31-05/01-06, 31-08/01-09, 30-11/01-12, 29-02 |
 | REQ-09 | Tijdmodus volgens §6.6 | U: alle grensminuten |

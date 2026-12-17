@@ -54,12 +54,13 @@ class FrameExporter(
             val vegTop = app.lastVegetationTop
             val leds = app.lastLedPoints
             val ledR = app.lastLedRadius
+            val shadow = app.lastHudShadow
             PixmapIO.writePNG(Gdx.files.absolute(File(outDir, spec.name + ".png").absolutePath), pixmap, Deflater.BEST_SPEED, true)
             if (runChecks) {
-                val failures = ArrayList(RenderChecks.check(pixmap, spec, p, vegTop))
+                val failures = ArrayList(RenderChecks.check(pixmap, spec, p, vegTop, shadow))
                 spec.motionOf?.let { ref ->
                     val neutral = keep[ref]
-                    if (neutral == null) failures += "neutral frame $ref missing" else failures += RenderChecks.compareMotion(neutral, pixmap, spec, p, leds, ledR)
+                    if (neutral == null) failures += "neutral frame $ref missing" else failures += RenderChecks.compareMotion(neutral, pixmap, spec, p, leds, ledR, shadow)
                 }
                 spec.windOf?.let { ref ->
                     val other = keep[ref]
@@ -67,7 +68,7 @@ class FrameExporter(
                 }
                 spec.hudTopOf?.let { ref ->
                     val other = keep[ref]
-                    if (other == null) failures += "frame $ref missing" else failures += RenderChecks.compareHudTop(other, pixmap, spec)
+                    if (other == null) failures += "frame $ref missing" else failures += RenderChecks.compareHudTop(other, pixmap, spec, shadow)
                 }
                 spec.sameAs?.let { ref ->
                     val other = keep[ref]

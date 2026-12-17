@@ -44,5 +44,9 @@
     <string name="about_text">KETTEN: organic // hardware. This wallpaper grows a small circuit forest on your home screen, day by day.</string>
     <string name="visit_website">Visit ketten.nl</string>
     <string name="no_browser">No browser found to open ketten.nl.</string>
-    <string name="credit_font">Pixel font: Silkscreen, The Silkscreen Project Authors (SIL Open Font License 1.1)</string>
+    <string name="credit_font">Font: VT323, The VT323 Project Authors (SIL Open Font License 1.1)</string>
+    <string name="gyro">Gyro perspective</string>
+    <string name="gyro_unavailable">Gyro perspective: not available on this device</string>
+    <string name="gyro_warning">Gyro perspective keeps the motion sensor active while your home screen is visible. That costs extra battery.</string>
+    <string name="gyro_turn_on">Turn on</string>
 </resources>

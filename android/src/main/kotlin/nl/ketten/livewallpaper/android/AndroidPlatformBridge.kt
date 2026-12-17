@@ -65,7 +65,19 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
      * SDD §3.3: settings take effect at once. Held as a field: SharedPreferences keeps listeners weakly.
      * The settings screen runs in the same process, so every change arrives here.
      */
-    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> events?.settingsChanged() }
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        events?.settingsChanged()
+        updateGyro()
+    }
+
+    private val gyro = GyroController(context)
+
+    /** REQ-14: the sensor runs only while the option is on and the wallpaper is visible. */
+    private fun updateGyro() {
+        val s = Settings.read(context)
+        gyro.maxFps = s.maxFps
+        gyro.update(visible && s.gyroEnabled && events != null, events)
+    }
 
     /** Unlocking (SDD §5.4): the clock comes back. Locking shows up as hidden → visible, see setVisible. */
     private val unlockReceiver = object : BroadcastReceiver() {
@@ -80,7 +92,10 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         // LibGDX calls create() on the GL thread; receivers belong on the main thread.
         android.os.Handler(context.mainLooper).post {
             this.events = events
-            if (visible) startSources()
+            if (visible) {
+                startSources()
+                updateGyro()
+            }
         }
     }
 
@@ -91,8 +106,10 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         if (visible) {
             events?.visibilityChanged(true)
             startSources()
+            updateGyro()
         } else {
             handler.removeCallbacks(frame)
+            updateGyro()
             stopSources()
             events?.visibilityChanged(false)
         }

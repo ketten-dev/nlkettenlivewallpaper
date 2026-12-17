@@ -29,6 +29,23 @@ uniform float u_ambient;     // ambient light of this layer: layer share × dayl
 uniform float u_emitLight;   // how much of their own light glowing parts keep (time of day)
 uniform float u_scale;
 uniform float u_sparkle;
+uniform vec4 u_shadow[8];     // HUD shadow: rectangles x0 y0 x1 y1 in screen px
+uniform float u_shadowN;      // valid rectangles
+uniform float u_shadowFeather; // soft edge in screen px
+uniform float u_shadowDim;    // light left behind the text
+
+// 1 inside a HUD shadow rectangle, falling off softly over u_shadowFeather around it, 0 elsewhere.
+float hudShadow(vec2 p) {
+    float sh = 0.0;
+    for (int j = 0; j < 8; j++) {
+        if (float(j) >= u_shadowN) break;
+        vec4 r = u_shadow[j];
+        vec2 d = abs(p - 0.5 * (r.xy + r.zw)) - 0.5 * (r.zw - r.xy);
+        float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+        sh = max(sh, 1.0 - smoothstep(0.0, u_shadowFeather, dist));
+    }
+    return sh;
+}
 
 void main() {
     vec2 art = gl_FragCoord.xy / u_scale;
@@ -36,6 +53,8 @@ void main() {
     vec2 d1 = (art - u_led1) / u_ledR;
     float led = u_ledOn * u_ledGain * (1.0 / (1.0 + dot(d0, d0)) + 1.0 / (1.0 + dot(d1, d1)));
     float light = v_emit > 0.5 ? u_emitLight + 0.3 * led : u_ambient + led;
+    // Plants grow through the HUD block; behind its text they fall back into the dark.
+    light *= mix(1.0, u_shadowDim, hudShadow(gl_FragCoord.xy));
     float amber = v_intensity < 0.0 ? 1.0 : 0.0;
     float i = abs(v_intensity);
     if (v_region.z > 0.0) {

@@ -26,7 +26,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     var homeOffsetX = 0.5f
         private set
 
-    /** Gyro horizon −1..1 (SDD §3.1). 0 while the gyro is off; the gyro arrives in phase 8. */
+    /** Gyro horizon −1..1 (SDD §3.1). 0 while the gyro is off; on Android the GyroController pushes it. */
     var horizonX = 0f
     var horizonY = 0f
 
@@ -206,6 +206,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         lastVegetationTop = p.vegetationTop(deltaY(p))
         lastLedPoints = p.ledLightPoints(deltaX(p), deltaY(p)).copyOf()
         lastLedRadius = p.ledLightRadius
+        lastHudShadow = p.hudShadowPixels()
         val target = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
         target.begin()
         p.renderPalette()
@@ -222,6 +223,10 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     var lastLedPoints = FloatArray(4)
         private set
     var lastLedRadius = 0f
+        private set
+
+    /** Of the last [renderToPixmap]: the HUD shadow rectangles in output pixels (x0 y0 x1 y1, row 0 = bottom). */
+    var lastHudShadow = FloatArray(0)
         private set
 
     private fun configure(w: Int, h: Int) {
@@ -273,6 +278,13 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         onGlThread {
             if (applySettings(s)) configure(screenWidth, screenHeight)
             refreshTexts()
+        }
+    }
+
+    override fun horizonChanged(x: Float, y: Float) {
+        onGlThread {
+            horizonX = x
+            horizonY = y
         }
     }
 

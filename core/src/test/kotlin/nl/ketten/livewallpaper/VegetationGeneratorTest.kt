@@ -57,14 +57,12 @@ class VegetationGeneratorTest {
     }
 
     @Test
-    fun req06NoVegetationInFreeZones() {
+    fun req06TopMarginStaysFree() {
         for ((w, h) in listOf(540 to 1200, 1080 to 2400, 906 to 1088, 400 to 640)) for (hud in HudPosition.values()) {
             val g = VegetationGenerator().generate(params(w, h, hud))
-            val block = HudLayout.blockBounds(hud, w, h)
             for (li in DepthModel.LAYER_DEPTHS.indices) {
                 val s = DepthModel.LAYER_DEPTHS[li]
                 // Largest displacement of this layer, rounded up, plus the 2 art px of SDD §5.3.
-                val mx = ceil((1f - s) * VegetationGenerator.MAX_DX * w) + 1f + VegetationGenerator.ZONE_MARGIN
                 val my = ceil((1f - s) * VegetationGenerator.MAX_DY * h) + 1f + VegetationGenerator.ZONE_MARGIN
                 val top = h * (1f - VegetationGenerator.TOP_MARGIN) - my
                 val v = all(g.layers[li])
@@ -72,9 +70,8 @@ class VegetationGeneratorTest {
                 while (i < v.size) {
                     val x = v[i + 2] + v[i + 4] * v[i + 10]
                     val y = v[i + 3] + v[i + 5] * v[i + 10]
-                    val inBlock = x > block[0] - mx && x < block[2] + mx && y > block[1] - my && y < block[3] + my
-                    // The deepest layer (below tint 1) may grow behind the HUD.
-                    if (li > 0) assertFalse(inBlock, "${w}x$h $hud layer $li: vertex ($x, $y) in the HUD zone")
+                    // Plants may grow through the HUD block (owner, 17-12-2026); the shader darkens them behind the
+                    // text (HUD shadow, checked in the render tests). The top margin stays free.
                     assertTrue(y <= top + 1f, "${w}x$h $hud layer $li: vertex ($x, $y) in the status bar zone (top $top)")
                     i += f
                 }

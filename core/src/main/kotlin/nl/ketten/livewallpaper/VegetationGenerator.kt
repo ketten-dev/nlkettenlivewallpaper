@@ -174,11 +174,6 @@ class VegetationGenerator(private val seed: Long = SEED) {
         val windReserve = ceil(WIND_BASE * WIND_FACTOR[li])
         val mx = ceil((1f - s) * (MAX_DX * w + 1f)) + windReserve + ZONE_MARGIN
         val my = ceil((1f - s) * (MAX_DY * h + 1f)) + windReserve + ZONE_MARGIN
-        val block = HudLayout.blockBounds(p.hud, p.artW, p.artH)
-        val zx0 = block[0] - mx
-        val zy0 = block[1] - my
-        val zx1 = block[2] + mx
-        val zy1 = block[3] + my
         val top = h * (1f - p.topMargin) - my
 
         /** Plant feet: pads of this layer on the screen. */
@@ -199,8 +194,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 if (dx * dx + dy * dy < rr * rr) return false
                 i += 3
             }
-            // The deepest layer is dark enough (below tint 1) to grow behind the HUD; the others keep it free.
-            return li == 0 || !(x + r > zx0 && x - r < zx1 && y + r > zy0 && y - r < zy1)
+            // Plants grow through the HUD block (owner, 17-12-2026): veg.frag darkens them behind every line of the
+            // HUD (the shadow), so the text stands out while the trees run on. See HudRenderer.shadowRects.
+            return true
         }
 
         fun nearestFoot(x: Float): Float {

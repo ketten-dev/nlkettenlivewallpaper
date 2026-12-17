@@ -2,7 +2,6 @@ package nl.ketten.livewallpaper
 
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.Color
-import com.badlogic.gdx.graphics.Pixmap
 import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
@@ -14,37 +13,52 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * HUD block (SDD §4.4, §5.3): chain-link logo, KETTEN, subtitle, time, date, battery.
+ * HUD block (SDD §4.4, §5.3): KETTEN in relief, subtitle, time, date, battery, contact line, PREVIEW.
  *
- * Draws intensities into the intensity FBO, in art pixels; the palette pass turns them into colour.
- * Text uses exact tints (k/5), so it comes out solid, without dither.
- * Layouts are rebuilt only when a text, the position or the FBO size changes; [draw] allocates nothing.
+ * Drawn at screen resolution into the intensity FBO, all in VT323 (owner, 17-12-2026: sharper text), sized by cap
+ * height. The extrusion of KETTEN follows the parallax of the scene ([setTilt]: gyro and swipe), as if the letters
+ * stood in the forest. Layouts are rebuilt only when a text, the position or the size changes; [draw] allocates
+ * nothing.
  */
 class HudRenderer : Disposable {
     private val batch = SpriteBatch()
-    private var logo: Texture? = null
-    private var logoSmall: Texture? = null
-    private var activeLogo: Texture? = null
+    private var wordFont: BitmapFont? = null
     private var fontLarge: BitmapFont? = null
-    private var fontMedium: BitmapFont? = null
     private var fontSmall: BitmapFont? = null
-    private var fontUnit = 0
+    private var fontsFor = 0
+
+    /** Where the back of the extrusion lies, per screen px of depth: the base direction plus the tilt. */
+    private var tiltX = 0f
+    private var tiltY = 0f
 
     private val wordmark = Line()
+
+    /** KETTEN in relief (owner, 17-12-2026): extrusion layers to the lower right, back to front, and a lit top edge. */
+    private val wordDepth = Array(MAX_DEPTH) { Line() }
+    private val wordEdge = Line()
+    private var depth = 0
+    private var wordCap = 0f
     private val subtitle = Line()
     private val time = Line()
     private val date = Line()
     private val battery = Line()
     private val contact = Line()
     private val previewLabel = Line()
+    private val lines = arrayOf(wordmark, subtitle, time, date, battery, contact, previewLabel)
 
     private var width = 0
     private var height = 0
+    private var unit = 1
     private var position = HudPosition.LOW
-    private var logoX = 0f
-    private var logoY = 0f
-    private var logoW = 0f
-    private var logoH = 0f
+
+    /**
+     * The shadow of the HUD (owner, 17-12-2026): one rectangle per visible line, x0 y0 x1 y1 in screen px (row 0 =
+     * bottom) with a margin. Plants grow through the block; veg.frag darkens them inside and softly around these
+     * rectangles, so the text always stands out. [shadowCount] rectangles are valid.
+     */
+    val shadowRects = FloatArray(4 * MAX_SHADOWS)
+    var shadowCount = 0
+        private set
 
     private var timeText = ""
     private var dateText = ""
@@ -52,20 +66,18 @@ class HudRenderer : Disposable {
     private var contactText = ""
     private var preview = false
 
-    fun create() {
-        logo = loadLogo(LOGO_FILE)
-        logoSmall = loadLogo(LOGO_SMALL_FILE)
-    }
+    fun create() {}
 
-    /** [artW]×[artH] is the size of the intensity FBO. */
-    fun resize(artW: Int, artH: Int) {
-        if (artW <= 0 || artH <= 0) return
-        if (artW == width && artH == height) return
-        width = artW
-        height = artH
-        batch.projectionMatrix.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
-        val u = max(1, (artH / 600f).roundToInt())
-        if (u != fontUnit) createFonts(u)
+    /** [outW]×[outH]: the size of the intensity FBO in screen pixels. */
+    fun resize(outW: Int, outH: Int) {
+        if (outW <= 0 || outH <= 0) return
+        if (outW == width && outH == height) return
+        width = outW
+        height = outH
+        batch.projectionMatrix.setToOrtho2D(0f, 0f, outW.toFloat(), outH.toFloat())
+        // Size unit: 4 screen px on a 1080×2400 screen (one font pixel of the former pixel font).
+        unit = max(1, (minOf(outW.toFloat(), 0.5f * outH) / 270f).roundToInt())
+        createFonts()
         layout()
     }
 
@@ -89,18 +101,29 @@ class HudRenderer : Disposable {
         layout()
     }
 
+    /**
+     * Parallax of the scene, −1..1 per axis (gyro and swipe, as Δ of the depth model): the back of KETTEN moves the
+     * way the deeper layers move, the face stays where it is (REQ-11).
+     */
+    fun setTilt(x: Float, y: Float) {
+        tiltX = x.coerceIn(-1f, 1f)
+        tiltY = y.coerceIn(-1f, 1f)
+    }
+
     fun draw() {
         if (width == 0) return
         batch.begin()
         batch.setColor(1f, 1f, 1f, 1f)
-        activeLogo?.let { batch.draw(it, logoX, logoY, logoW, logoH) }
-        wordmark.draw(batch)
-        subtitle.draw(batch)
-        time.draw(batch)
-        date.draw(batch)
-        battery.draw(batch)
-        contact.draw(batch)
-        previewLabel.draw(batch)
+        // Extrusion: layer i lies (i + 1) / depth of the way to the back, along the base direction (lower right)
+        // turned by the tilt.
+        val bx = depth * (BASE_X + TILT * tiltX)
+        val by = depth * (BASE_Y + TILT * tiltY)
+        for (i in depth - 1 downTo 0) {
+            val f = (i + 1f) / depth
+            wordDepth[i].draw(batch, (bx * f).roundToInt().toFloat(), (by * f).roundToInt().toFloat())
+        }
+        wordEdge.draw(batch)
+        for (l in lines) l.draw(batch)
         batch.end()
     }
 
@@ -109,65 +132,81 @@ class HudRenderer : Disposable {
         val h = height.toFloat()
         val center = position.center * h
 
-        // The largest mark that fits between the top of the block and the word KETTEN:
-        // the full mark at an integer scale, or the half-size mark on coarse art grids (SDD §4.4).
-        val maxH = LOGO_MAX_HEIGHT * h
-        val big = logo
-        val small = logoSmall
-        activeLogo = when {
-            big != null && big.height <= maxH -> big
-            small != null -> small
-            else -> big
+        // KETTEN in relief: an extrusion of 0.4 × the cap height in 1 px layers. Right behind the face a dark contour
+        // of [unit] px separates it from the sides; the sides then run from just under the brightness of text down
+        // to tint 1 at the back. A thin edge in tint 5 lights the top.
+        val wordY = center + 0.080f * h
+        depth = minOf(MAX_DEPTH, (0.4f * wordCap).roundToInt().coerceAtLeast(2))
+        val rim = minOf(depth - 1, max(1, unit / 2))
+        for (i in 0 until depth) {
+            val f = (i - rim) / maxOf(1f, depth - 1f - rim)
+            val t = if (i < rim) Palette.tint(1) * 0.3f else DEPTH_FRONT * (1f - f) + Palette.tint(1) * f
+            depthTints[i].set(t, t, t, 1f)
+            wordDepth[i].set(wordFont, "KETTEN", depthTints[i], wordY)
         }
-        activeLogo?.let {
-            val m = max(1, (maxH / it.height).toInt())
-            logoW = (it.width * m).toFloat()
-            logoH = (it.height * m).toFloat()
-            logoX = ((width - logoW) / 2f).roundToInt().toFloat()
-            logoY = (center + 0.100f * h - logoH / 2f).roundToInt().toFloat()
-        }
-        wordmark.set(fontMedium, "KETTEN", TINT_4, center + 0.062f * h)
+        wordEdge.set(wordFont, "KETTEN", TINT_5, wordY, dy = max(1, unit / 2).toFloat())
+        wordmark.set(wordFont, "KETTEN", TINT_4, wordY)
         subtitle.set(fontSmall, SUBTITLE, TINT_3, center + 0.037f * h)
         time.set(fontLarge, timeText, TINT_4, center - 0.005f * h)
         date.set(fontSmall, dateText, TINT_3, center - 0.045f * h)
         battery.set(fontSmall, batteryText, TINT_4, center - 0.080f * h)
         contact.set(fontSmall, contactText.uppercase(), TINT_3, center - 0.104f * h)
         previewLabel.set(fontSmall, if (preview) PREVIEW else "", TINT_3, center - 0.123f * h)
+        updateShadow()
     }
 
-    /** Silkscreen is drawn on an 8-unit grid: sizes that are a multiple of 8 stay pixel-sharp. */
-    private fun createFonts(u: Int) {
+    private fun updateShadow() {
+        val k = minOf(width.toFloat(), 0.5f * height) / 1080f
+        val px = SHADOW_PAD_X * k
+        val py = SHADOW_PAD_Y * k
+        shadowCount = 0
+        for (l in lines) {
+            if (!l.visible) continue
+            val o = 4 * shadowCount++
+            // The wordmark's shadow takes its extrusion along, in whatever direction the tilt turns it.
+            val extra = if (l === wordmark) depth * (BASE_X + TILT) else 0f
+            shadowRects[o] = l.left - extra - px; shadowRects[o + 1] = l.bottom - extra - py
+            shadowRects[o + 2] = l.right + extra + px; shadowRects[o + 3] = l.top + extra + py
+        }
+    }
+
+    /** VT323 for every line, sized by cap height: KETTEN and the time 15 units, the small lines 5.5. */
+    private fun createFonts() {
+        if (unit == fontsFor) return
         disposeFonts()
-        fontUnit = u
-        try {
-            val generator = FreeTypeFontGenerator(Gdx.files.internal(FONT_FILE))
-            try {
-                fontSmall = generate(generator, 8 * u)
-                fontMedium = generate(generator, 16 * u)
-                fontLarge = generate(generator, 24 * u)
-            } finally {
-                generator.dispose()
-            }
-        } catch (e: Exception) {
-            // SDD §9: missing or broken font -> log and fall back to LibGDX's built-in font, never crash.
-            Gdx.app.error(TAG, "Font $FONT_FILE unusable, falling back to the default font", e)
-            disposeFonts()
-            fontSmall = fallbackFont(u.toFloat())
-            fontMedium = fallbackFont(2f * u)
-            fontLarge = fallbackFont(3f * u)
-        }
+        fontsFor = unit
+        wordFont = font(15f * unit, 3f)
+        wordCap = wordFont?.capHeight ?: 0f
+        fontLarge = font(15f * unit, 3f)
+        fontSmall = font(5.5f * unit, 1f)
     }
 
-    private fun generate(generator: FreeTypeFontGenerator, size: Int): BitmapFont {
-        val p = FreeTypeFontGenerator.FreeTypeFontParameter().apply {
-            this.size = size
-            mono = true
-            color = Color.WHITE
-            minFilter = Texture.TextureFilter.Nearest
-            magFilter = Texture.TextureFilter.Nearest
-            characters = FreeTypeFontGenerator.DEFAULT_CHARS + "—"
+    /** [FONT_FILE] at the size whose cap height is [capHeight] screen px. */
+    private fun font(capHeight: Float, fallbackScale: Float): BitmapFont = try {
+        val g = FreeTypeFontGenerator(Gdx.files.internal(FONT_DIR + FONT_FILE))
+        try {
+            val probe = g.generateFont(params(100).apply { characters = "H" })
+            val cap = probe.capHeight
+            probe.dispose()
+            val size = max(6, (100f * capHeight / cap).roundToInt())
+            g.generateFont(params(size)).apply { setUseIntegerPositions(true) }
+        } finally {
+            g.dispose()
         }
-        return generator.generateFont(p).apply { setUseIntegerPositions(true) }
+    } catch (e: Exception) {
+        // SDD §9: missing or broken font -> log and fall back to LibGDX's built-in font, never crash.
+        Gdx.app.error(TAG, "Font $FONT_FILE unusable, falling back to the default font", e)
+        fallbackFont(fallbackScale * unit)
+    }
+
+    private fun params(size: Int) = FreeTypeFontGenerator.FreeTypeFontParameter().apply {
+        this.size = size
+        mono = false
+        color = Color.WHITE
+        minFilter = Texture.TextureFilter.Linear
+        magFilter = Texture.TextureFilter.Linear
+        hinting = FreeTypeFontGenerator.Hinting.AutoMedium
+        characters = FreeTypeFontGenerator.DEFAULT_CHARS + "—"
     }
 
     private fun fallbackFont(scale: Float) = BitmapFont().apply {
@@ -176,42 +215,15 @@ class HudRenderer : Disposable {
         region.texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
     }
 
-    /**
-     * logo_ketten_mark.png is an intensity map: value / 255 = intensity, 0 = nothing (SDD §4.4).
-     * Loaded as grey (v, v, v) with alpha 0 where v = 0, so it is drawn into the FBO unchanged.
-     */
-    private fun loadLogo(file: String): Texture? = try {
-        val src = Pixmap(Gdx.files.internal(file))
-        val out = Pixmap(src.width, src.height, Pixmap.Format.RGBA8888)
-        val singleChannel = src.format == Pixmap.Format.Alpha || src.format == Pixmap.Format.Intensity
-        for (y in 0 until src.height) {
-            for (x in 0 until src.width) {
-                val px = src.getPixel(x, y)
-                val v = if (singleChannel) px and 0xFF else (px ushr 24) and 0xFF
-                if (v > 0) out.drawPixel(x, y, (v shl 24) or (v shl 16) or (v shl 8) or 0xFF)
-            }
-        }
-        src.dispose()
-        Texture(out).also {
-            it.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
-            out.dispose()
-        }
-    } catch (e: Exception) {
-        Gdx.app.error(TAG, "Logo $file unusable", e)
-        null
-    }
-
     private fun disposeFonts() {
+        wordFont?.dispose(); wordFont = null
         fontSmall?.dispose(); fontSmall = null
-        fontMedium?.dispose(); fontMedium = null
         fontLarge?.dispose(); fontLarge = null
-        fontUnit = 0
+        fontsFor = 0
     }
 
     override fun dispose() {
         disposeFonts()
-        logo?.dispose()
-        logoSmall?.dispose()
         batch.dispose()
     }
 
@@ -222,31 +234,50 @@ class HudRenderer : Disposable {
         private var x = 0f
         private var y = 0f
 
-        fun set(f: BitmapFont?, text: String, tint: Color, centerY: Float) {
+        val visible get() = font != null && layout.width > 0f
+        val left get() = x
+        val right get() = x + layout.width
+        val top get() = y
+        val bottom get() = y - layout.height
+
+        fun set(f: BitmapFont?, text: String, tint: Color, centerY: Float, dx: Float = 0f, dy: Float = 0f) {
             font = f
             if (f == null) return
             layout.setText(f, text, tint, 0f, Align.left, false)
-            x = ((width - layout.width) / 2f).roundToInt().toFloat()
-            y = (centerY + layout.height / 2f).roundToInt().toFloat()
+            x = ((width - layout.width) / 2f).roundToInt().toFloat() + dx
+            y = (centerY + layout.height / 2f).roundToInt().toFloat() + dy
         }
 
-        fun draw(b: SpriteBatch) {
-            font?.draw(b, layout, x, y)
+        fun draw(b: SpriteBatch, ox: Float = 0f, oy: Float = 0f) {
+            font?.draw(b, layout, x + ox, y + oy)
         }
     }
 
     companion object {
         private const val TAG = "KETTEN"
-        private const val FONT_FILE = "fonts/Silkscreen-Regular.ttf"
-        private const val LOGO_FILE = "logo_ketten_mark.png"
-        private const val LOGO_SMALL_FILE = "logo_ketten_mark_small.png"
+        private const val FONT_DIR = "fonts/"
+        private const val FONT_FILE = "VT323-Regular.ttf"
 
-        /** Logo height limit as a fraction of the screen height: keeps it inside the block and clear of KETTEN. */
-        private const val LOGO_MAX_HEIGHT = 0.054f
+        /** Extrusion direction per px of depth: lower right at rest, turned up to [TILT] by the parallax. */
+        private const val BASE_X = 0.7f
+        private const val BASE_Y = -0.7f
+        private const val TILT = 0.8f
+
+        /** Brightest side layer: just below the text threshold of the render checks. */
+        private val DEPTH_FRONT = Palette.tint(2) * 1.3f
         private const val SUBTITLE = "— ORGANIC // HARDWARE —"
         private const val PREVIEW = "PREVIEW"
 
+        /** Shadow rectangles: one per line; margin around each in screen px on a 1080-wide screen. */
+        const val MAX_SHADOWS = 8
+        private const val SHADOW_PAD_X = 12f
+        private const val SHADOW_PAD_Y = 6f
+
+        private const val MAX_DEPTH = 64
+        private val depthTints = Array(MAX_DEPTH) { Color() }
+
         private val TINT_3 = Color(Palette.tint(3), Palette.tint(3), Palette.tint(3), 1f)
         private val TINT_4 = Color(Palette.tint(4), Palette.tint(4), Palette.tint(4), 1f)
+        private val TINT_5 = Color(Palette.tint(5), Palette.tint(5), Palette.tint(5), 1f)
     }
 }

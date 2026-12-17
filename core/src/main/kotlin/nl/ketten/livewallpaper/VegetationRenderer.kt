@@ -42,6 +42,13 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
     var daylight = 1f
     var seasonLight = 1f
 
+    /** The HUD's shadow: rectangles x0 y0 x1 y1 in screen px (HudRenderer.shadowRects) and how many are valid. */
+    var shadowRects = FloatArray(4)
+    var shadowCount = 0
+
+    /** Scale of the art grid, k = min(w, h/2) / 540. */
+    private var viewK = 1f
+
     /** Wind (SDD §6.3): running time in seconds and whether it blows. */
     var windTime = 0.0
     var windOn = false
@@ -92,6 +99,7 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         finished = null
         if (f.first != requested) return
         projection.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
+        viewK = minOf(artW.toFloat(), 0.5f * artH) / 540f
         // Screen pixels per art pixel: the scene FBO has the screen size.
         scale = scaleOverride
         disposeMeshes()
@@ -151,6 +159,10 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         shader.setUniformf("u_led1", leds[2], leds[3])
         shader.setUniformf("u_ledR", ledRadius * LED_REACH)
         shader.setUniformf("u_ledOn", if (ledsOn) 1f else 0f)
+        shader.setUniform4fv("u_shadow", shadowRects, 0, shadowRects.size)
+        shader.setUniformf("u_shadowN", shadowCount.toFloat())
+        shader.setUniformf("u_shadowFeather", SHADOW_FEATHER * viewK * scale)
+        shader.setUniformf("u_shadowDim", SHADOW_DIM)
         for (m in list) m.render(shader, GL20.GL_TRIANGLES)
     }
 
@@ -176,6 +188,10 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
          */
         val AMBIENT = floatArrayOf(1f, 1f, 1f, 0.75f, 0.55f)
         val LED_GAIN = floatArrayOf(0f, 0f, 0.15f, 0.7f, 1.1f)
+
+        /** Shadow of the HUD: plants keep this share of their light behind the text; soft edge in art px at k = 1. */
+        const val SHADOW_DIM = 0.14f
+        const val SHADOW_FEATHER = 10f
 
         /** R of the LED falloff 1 / (1 + (d / R)²) relative to the pipeline's light radius. */
         const val LED_REACH = 1.6f

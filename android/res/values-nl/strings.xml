@@ -43,5 +43,9 @@
     <string name="about_text">KETTEN: organic // hardware. Deze achtergrond laat elke dag een klein printplaatbos groeien op je startscherm.</string>
     <string name="visit_website">Bezoek ketten.nl</string>
     <string name="no_browser">Geen browser gevonden om ketten.nl te openen.</string>
-    <string name="credit_font">Pixelfont: Silkscreen, The Silkscreen Project Authors (SIL Open Font License 1.1)</string>
+    <string name="credit_font">Lettertype: VT323, The VT323 Project Authors (SIL Open Font License 1.1)</string>
+    <string name="gyro">Gyro-perspectief</string>
+    <string name="gyro_unavailable">Gyro-perspectief: niet beschikbaar op dit toestel</string>
+    <string name="gyro_warning">Gyro-perspectief houdt de bewegingssensor actief zolang je startscherm zichtbaar is. Dat kost extra batterij.</string>
+    <string name="gyro_turn_on">Aanzetten</string>
 </resources>

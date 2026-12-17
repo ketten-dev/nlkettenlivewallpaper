@@ -7,7 +7,7 @@ import nl.ketten.livewallpaper.WallpaperSettings
 
 /**
  * The wallpaper's settings in SharedPreferences `ketten_wallpaper_prefs` (SDD §3.3). Enums are stored by name,
- * AUTO and "live" as a missing key. Biome, gyro and weather keys follow in phases 7–9.
+ * AUTO and "live" as a missing key. Biome and weather keys follow in phases 7 and 9.
  */
 object Settings {
     const val FILE = "ketten_wallpaper_prefs"
@@ -17,6 +17,7 @@ object Settings {
     const val AMBER = "amber_hangers"
     const val HUD_POSITION = "hud_position"
     const val HUD_ON_LOCKSCREEN = "hud_on_lockscreen"
+    const val GYRO = "gyro_enabled"
     const val CONTACT = "contact_text"
     const val PIXEL_SIZE = "pixel_size"
     const val MAX_FPS = "max_fps"
@@ -37,6 +38,7 @@ object Settings {
             amberHangers = enumOr(p.getString(AMBER, null), d.amberHangers),
             hudPosition = enumOr(p.getString(HUD_POSITION, null), d.hudPosition),
             hudOnLockscreen = p.getBoolean(HUD_ON_LOCKSCREEN, d.hudOnLockscreen),
+            gyroEnabled = p.getBoolean(GYRO, d.gyroEnabled),
             contactText = p.getString(CONTACT, null) ?: d.contactText,
             pixelSize = p.getInt(PIXEL_SIZE, 0).takeIf { it in 1..4 },
             maxFps = p.getInt(MAX_FPS, d.maxFps),

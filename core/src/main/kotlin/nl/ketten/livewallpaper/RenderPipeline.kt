@@ -84,6 +84,9 @@ class RenderPipeline : Disposable {
         particles.system.reset(season, timeMode, daylight, artWidth, artHeight, HudLayout.blockBounds(hudPosition, artWidth, artHeight), dayKey.toLong() * 31 + season.ordinal, topMargin)
     }
 
+    /** The HUD shadow in output pixels (x0 y0 x1 y1 per rectangle, row 0 = bottom), for render tests. */
+    fun hudShadowPixels(): FloatArray = hud.shadowRects.copyOf(4 * hud.shadowCount)
+
     /** Draw the HUD block; off only in render tests of the free zone (REQ-06). */
     var drawHud = true
 
@@ -121,7 +124,7 @@ class RenderPipeline : Disposable {
             it.colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
         glow.resize(outW, outH)
-        hud.resize(artWidth, artHeight)
+        hud.resize(outW, outH)
         veg.scaleOverride = pixelSize.toFloat()
         pcb.resize(artWidth, artHeight)
         resetParticles()
@@ -200,6 +203,8 @@ class RenderPipeline : Disposable {
 
     /** Step 1-2: the scene as intensities into the FBO, back to front. [deltaX]/[deltaY]: Δ of the depth model. */
     fun renderIntensity(deltaX: Float, deltaY: Float, leds: Boolean) {
+        // The back of KETTEN's relief moves with the deeper layers (owner, 17-12-2026): Δ as a fraction of its range.
+        hud.setTilt(deltaX / (0.06f * artWidth), deltaY / (0.03f * artHeight))
         val f = fbo ?: return
         f.begin()
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
@@ -221,6 +226,8 @@ class RenderPipeline : Disposable {
     }
 
     private fun drawLayer(i: Int, deltaX: Float, deltaY: Float, light: FloatArray, r: Float, leds: Boolean) {
+        veg.shadowRects = hud.shadowRects
+        veg.shadowCount = hud.shadowCount
         val s = DepthModel.LAYER_DEPTHS[i]
         veg.draw(i, GrowthClock.layerVisible(growth, i), DepthModel.displacement(s, deltaX), DepthModel.displacement(s, deltaY), light, r, leds)
     }
