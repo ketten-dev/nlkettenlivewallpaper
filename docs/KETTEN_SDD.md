@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.10 |
+| **Versie** | 3.11 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -56,7 +56,7 @@ Een levend, organisch-elektronisch tafereel op het Android-startscherm (en optio
 
 ## 2. Architectuur
 
-LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. In fase 1 vervang je de `AndroidLauncher` door `KettenLiveWallpaperService` en `SettingsActivity`.
+LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 is ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag en desktop-preview. Alleen de Android-build en REQ-16 op het toestel moeten nog worden gecontroleerd.
 
 | Module | Verantwoordelijkheid | Belangrijkste klassen |
 |---|---|---|
@@ -455,10 +455,10 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 
 ## 8. Assets en projectopbouw
 
-**Runtime-assets (`android/assets/`)**
+**Runtime-assets (`assets/` in de projectroot, gedeeld door Android en desktop)**
 
 - `logo_ketten_mark.png`: kopieer uit `docs/brand/` (gemaakt met `tools/make_icon.py`; niet zelf hertekenen).
-- `fonts/<pixelfont>.ttf` + `fonts/OFL.txt`.
+- `fonts/Silkscreen-Regular.ttf` + `fonts/OFL.txt` (staan er al).
 - Shaders: `shaders/vegetation.vert/.frag`, `shaders/pcb.vert/.frag`, `shaders/palette.frag`.
 
 **Referentiemateriaal (Google Drive, alleen als stijlvoorbeeld, niet in de app):**
@@ -578,7 +578,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 | `1`–`4` | Vensterformaat: 20:9, 16:9, foldable, tablet |
 | `F` | Screenshot naar PNG |
 
-**Commandline:** `--export spec.json --out <map>` rendert de frames uit de spec (tijd, datum, bioom, seizoen, weer, HUD-positie, formaat, horizon) naar PNG's en sluit af. Dit voedt de render-tests (§10) en laat de agent zelf beoordelen wat hij gebouwd heeft.
+**Commandline:** `--screenshot <bestand.png>` (bestaat al) rendert één beeld en sluit af. `--export spec.json --out <map>` rendert de frames uit de spec (tijd, datum, bioom, seizoen, weer, HUD-positie, formaat, horizon) naar PNG's en sluit af. Dit voedt de render-tests (§10) en laat de agent zelf beoordelen wat hij gebouwd heeft.
 
 ---
 

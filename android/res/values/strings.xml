@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="app_name">Ketten Pixel Live Wallpaper</string>
+    <string name="app_name" translatable="false">Ketten Pixel Live Wallpaper</string>
+    <string name="wallpaper_description">A green pixel art garden that grows all day on AMOLED black.</string>
+    <string name="settings_intro">A living pixel art garden on your home screen.</string>
+    <string name="set_wallpaper">Set as wallpaper</string>
+    <string name="set_wallpaper_unavailable">This device cannot open the live wallpaper picker. Choose KETTEN in your wallpaper settings.</string>
+    <string name="version_label">Version %1$s</string>
 </resources>

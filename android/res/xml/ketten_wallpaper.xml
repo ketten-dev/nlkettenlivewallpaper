@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thumbnail: temporary app icon; replaced by a render export in phase 11 (SDD §8.1). -->
+<wallpaper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/wallpaper_description"
+    android:settingsActivity="nl.ketten.livewallpaper.android.SettingsActivity"
+    android:thumbnail="@mipmap/ic_launcher_foreground" />

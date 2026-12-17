@@ -1,5 +1,7 @@
 <resources>
-    <style name="GdxTheme" parent="android:Theme.Material.Light.NoActionBar.Fullscreen">
+    <style name="KettenTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorBackground">@color/background</item>
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorAccent">#589376</item>
     </style>
 </resources>

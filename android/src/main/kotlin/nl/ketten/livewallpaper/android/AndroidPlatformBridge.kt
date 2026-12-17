@@ -1,0 +1,98 @@
+package nl.ketten.livewallpaper.android
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.util.Log
+import nl.ketten.livewallpaper.PlatformBridge
+import nl.ketten.livewallpaper.WallpaperEvents
+
+/**
+ * Battery and time come from dynamically registered receivers (SDD §3.1), and only while the
+ * wallpaper is visible: hidden means no wake-ups at all. All calls happen on the main thread.
+ */
+class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
+    private var events: WallpaperEvents? = null
+    private var visible = false
+    private var registered = false
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            events?.batteryChanged(batteryPercent(intent))
+        }
+    }
+
+    private val timeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            events?.timeChanged()
+        }
+    }
+
+    override fun languageCode(): String = context.resources.configuration.locales[0].language
+
+    override fun attach(events: WallpaperEvents) {
+        // LibGDX calls create() on the GL thread; receivers belong on the main thread.
+        android.os.Handler(context.mainLooper).post {
+            this.events = events
+            if (visible) startSources()
+        }
+    }
+
+    /** Called by the service whenever the combined visibility of its engines changes. */
+    fun setVisible(visible: Boolean) {
+        if (visible == this.visible) return
+        this.visible = visible
+        if (visible) {
+            events?.visibilityChanged(true)
+            startSources()
+        } else {
+            stopSources()
+            events?.visibilityChanged(false)
+        }
+    }
+
+    private fun startSources() {
+        val e = events ?: return
+        if (registered) return
+        // ACTION_BATTERY_CHANGED is sticky: registering returns the current value at once.
+        val sticky = register(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        e.batteryChanged(if (sticky != null) batteryPercent(sticky) else -1)
+        register(timeReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        })
+        registered = true
+        e.timeChanged() // the minute may have changed while hidden
+        Log.i(TAG, "event sources started")
+    }
+
+    private fun stopSources() {
+        if (!registered) return
+        context.unregisterReceiver(batteryReceiver)
+        context.unregisterReceiver(timeReceiver)
+        registered = false
+        Log.i(TAG, "event sources stopped")
+    }
+
+    private fun register(receiver: BroadcastReceiver, filter: IntentFilter): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
+
+    private fun batteryPercent(intent: Intent): Int {
+        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        return if (level < 0 || scale <= 0) -1 else level * 100 / scale
+    }
+
+    private companion object {
+        const val TAG = "KETTEN"
+    }
+}

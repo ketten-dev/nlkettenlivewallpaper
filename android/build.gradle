@@ -126,7 +126,7 @@ tasks.register('run', Exec) {
   }
 
   def adb = path + "/platform-tools/adb"
-  commandLine "$adb", 'shell', 'am', 'start', '-n', 'nl.ketten.livewallpaper/nl.ketten.livewallpaper.android.AndroidLauncher'
+  commandLine "$adb", 'shell', 'am', 'start', '-n', 'nl.ketten.livewallpaper/.android.SettingsActivity'
 }
 
 eclipse.project.name = appName + "-android"

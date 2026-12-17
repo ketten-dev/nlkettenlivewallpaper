@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_description">Een groene pixel art-tuin die de hele dag groeit op AMOLED-zwart.</string>
+    <string name="settings_intro">Een levende pixel art-tuin op je startscherm.</string>
+    <string name="set_wallpaper">Instellen als achtergrond</string>
+    <string name="set_wallpaper_unavailable">Dit toestel kan de keuze voor live achtergronden niet openen. Kies KETTEN in je achtergrondinstellingen.</string>
+    <string name="version_label">Versie %1$s</string>
+</resources>

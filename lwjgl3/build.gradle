@@ -23,7 +23,7 @@ apply plugin: 'org.jetbrains.kotlin.jvm'
 import io.github.fourlastor.construo.Target
 
 sourceSets.main.resources.srcDirs += [ rootProject.file('assets').path ]
-application.mainClass = 'nl.ketten.livewallpaper.lwjgl3.Lwjgl3Launcher'
+application.mainClass = 'nl.ketten.livewallpaper.lwjgl3.DesktopLauncher'
 application.applicationName = appName
 eclipse.project.name = appName + '-lwjgl3'
 java.sourceCompatibility = 8

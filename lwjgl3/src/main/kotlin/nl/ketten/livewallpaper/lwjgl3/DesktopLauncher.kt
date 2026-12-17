@@ -1,4 +1,4 @@
-@file:JvmName("Lwjgl3Launcher")
+@file:JvmName("DesktopLauncher")
 
 package nl.ketten.livewallpaper.lwjgl3
 
@@ -7,9 +7,10 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.scenes.scene2d.utils.UIUtils
 import org.lwjgl.glfw.GLFW
 import nl.ketten.livewallpaper.KettenWallpaperApp
+import java.io.File
 
-/** Launches the desktop (LWJGL3) application. */
-fun main() {
+/** Desktop preview (SDD §11). Key controls and frame export follow from phase 2. */
+fun main(args: Array<String>) {
     // This handles macOS support and helps on Windows.
     if (StartupHelper.startNewJvmIfRequired())
       return
@@ -23,7 +24,15 @@ fun main() {
         GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, GLFW.GLFW_PLATFORM_X11)
     }
 
-    Lwjgl3Application(KettenWallpaperApp(), Lwjgl3ApplicationConfiguration().apply {
+    val app = KettenWallpaperApp(DesktopPlatformBridge())
+    val screenshotAt = args.indexOf("--screenshot")
+    val listener = if (screenshotAt >= 0 && screenshotAt + 1 < args.size) {
+        ScreenshotListener(app, File(args[screenshotAt + 1]))
+    } else {
+        app
+    }
+
+    Lwjgl3Application(listener, Lwjgl3ApplicationConfiguration().apply {
         setTitle("Ketten Pixel Live Wallpaper")
         //// Vsync limits the frames per second to what your hardware can display, and helps eliminate
         //// screen tearing. This setting doesn't always work on Linux, so the line after is a safeguard.

@@ -17,3 +17,10 @@ Beslissingen in dit bestand gaan voor `docs/KETTEN_SDD.md`.
 ## Agent
 
 (afwijkingen van het SDD en eigen keuzes, met reden)
+
+**Fase 1 (17-12-2026)**
+- **Assets in `assets/` in de projectroot**, niet in `android/assets/`: zo staat het in het gdx-liftoff-skelet, en Android en desktop delen die map (`android/build.gradle` → `assets.setSrcDirs(['../assets'])`).
+- **Zichtbaarheid via de engines:** LibGDX roept `ApplicationListener.pause()` niet aan als een wallpaper onzichtbaar wordt. Daarom meldt elke engine (`KettenLiveWallpaperService.KettenEngine`) zijn eigen zichtbaarheid, en `AndroidPlatformBridge` meldt de receivers voor batterij en tijd af zodra geen enkele engine meer zichtbaar is.
+- **Datum zonder voorloopnul:** `1 MEI 2026`, niet `01 MEI 2026`. Het SDD geeft alleen een tweecijferig voorbeeld.
+- **Logregels (tag `KETTEN`) voor REQ-16:** bij zichtbaar worden staat in de log hoeveel frames er gerenderd zijn terwijl de wallpaper onzichtbaar was (moet 0 zijn), en bij elke minuut-tick hoeveel frames er sinds de vorige tick waren.
+- **Desktop `--screenshot <bestand.png>`:** rendert één beeld en sluit af. Voorloper van `--export` (§11).
