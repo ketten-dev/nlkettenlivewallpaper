@@ -54,18 +54,19 @@ object RenderChecks {
         }
 
         if (!spec.pattern) {
-            // REQ-02 (phase 2: there is no scene yet): everything outside the HUD block is pure black.
+            // REQ-02 (no vegetation yet): above the PCB and outside the HUD block everything is pure black.
             val b = HudLayout.blockBounds(spec.hud, w, h)
+            val pcbTop = (PCB_TOP * h).toInt()
             var bad = 0
             var first = ""
-            for (y in 0 until h) for (x in 0 until w) {
+            for (y in pcbTop until h) for (x in 0 until w) {
                 val inside = x >= b[0] && x < b[2] && y >= b[1] && y < b[3]
                 if (!inside && rgb(x, y) != 0) {
                     if (bad == 0) first = "(%d,%d)=#%06X".format(x, y, rgb(x, y))
                     bad++
                 }
             }
-            if (bad > 0) failures += "REQ-02: $bad non-black pixels outside the HUD block, first $first"
+            if (bad > 0) failures += "REQ-02: $bad non-black pixels above the PCB outside the HUD block, first $first"
         } else {
             // Exact tints k/5 must come out as solid palette colour k, without dither (SDD §4.2).
             val artW = (w + pixelSize - 1) / pixelSize
@@ -83,4 +84,32 @@ object RenderChecks {
         }
         return failures
     }
+
+    /**
+     * REQ-11/-12: compared with the neutral frame, the HUD block is pixel-identical (s = 1, no
+     * displacement) and the PCB has moved.
+     */
+    fun compareMotion(neutral: Pixmap, moved: Pixmap, spec: FrameSpec): List<String> {
+        val failures = ArrayList<String>()
+        if (neutral.width != moved.width || neutral.height != moved.height) return listOf("size differs from the neutral frame")
+        val w = moved.width
+        val h = moved.height
+        val a = neutral.pixels
+        val c = moved.pixels
+        fun same(x: Int, y: Int): Boolean {
+            val i = (y * w + x) * 4
+            return a.get(i) == c.get(i) && a.get(i + 1) == c.get(i + 1) && a.get(i + 2) == c.get(i + 2)
+        }
+        val b = HudLayout.blockBounds(spec.hud, w, h)
+        var hudDiff = 0
+        for (y in b[1] until b[3]) for (x in b[0] until b[2]) if (!same(x, y)) hudDiff++
+        if (hudDiff > 0) failures += "REQ-11: HUD moved ($hudDiff pixels differ from the neutral frame)"
+        var pcbDiff = 0
+        for (y in 0 until (PCB_TOP * h).toInt()) for (x in 0 until w) if (!same(x, y)) pcbDiff++
+        if (pcbDiff == 0) failures += "REQ-12: the PCB did not move"
+        return failures
+    }
+
+    /** Highest point the PCB can reach: far edge 0.18h plus the largest upward tilt 0.03h, with margin. */
+    private const val PCB_TOP = 0.24f
 }

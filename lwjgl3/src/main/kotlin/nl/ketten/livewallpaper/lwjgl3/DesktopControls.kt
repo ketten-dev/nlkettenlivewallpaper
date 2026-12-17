@@ -32,10 +32,29 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
             Input.Keys.NUM_3 -> window(604, 725, "foldable")
             Input.Keys.NUM_4 -> window(500, 800, "tablet")
             Input.Keys.F -> screenshot()
+            Input.Keys.LEFT_BRACKET -> swipe(-0.25f)
+            Input.Keys.RIGHT_BRACKET -> swipe(0.25f)
+            Input.Keys.LEFT -> tilt(-0.25f, 0f)
+            Input.Keys.RIGHT -> tilt(0.25f, 0f)
+            Input.Keys.DOWN -> tilt(0f, -0.25f)
+            Input.Keys.UP -> tilt(0f, 0.25f)
             else -> return false
         }
         app.settingsChanged()
         return true
+    }
+
+    /** Launcher swipe in steps of a quarter: five home screens. */
+    private fun swipe(step: Float) {
+        app.homeOffsetChanged((app.homeOffsetX + step).coerceIn(0f, 1f))
+        log("swipe ${app.homeOffsetX}")
+    }
+
+    /** Simulated gyro horizon (SDD §11). */
+    private fun tilt(dx: Float, dy: Float) {
+        app.horizonX = (app.horizonX + dx).coerceIn(-1f, 1f)
+        app.horizonY = (app.horizonY + dy).coerceIn(-1f, 1f)
+        log("horizon ${app.horizonX}, ${app.horizonY}")
     }
 
     private fun window(w: Int, h: Int, label: String) {

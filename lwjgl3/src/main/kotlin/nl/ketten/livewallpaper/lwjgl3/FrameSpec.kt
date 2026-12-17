@@ -20,6 +20,13 @@ data class FrameSpec(
     val battery: Int = 73,
     /** Draw the test figure (solid bars k/5 and a ramp). */
     val pattern: Boolean = false,
+    /** Launcher swipe 0..1. */
+    val swipe: Float = 0.5f,
+    /** Gyro horizon −1..1. */
+    val horizonX: Float = 0f,
+    val horizonY: Float = 0f,
+    /** Render tests: name of the neutral frame this one is compared with (REQ-11, REQ-12). */
+    val motionOf: String? = null,
 ) {
     companion object {
         /** Formats of the render-test matrix (SDD §10). */
@@ -34,12 +41,24 @@ data class FrameSpec(
                 }
                 frames += FrameSpec("pattern-${w}x$h-p$p", w, h, p, pattern = true)
             }
+            // REQ-12: swipe and tilt move the PCB; the HUD stays put (REQ-11: HUD displacement = 0).
+            for ((w, h) in FORMATS) {
+                val neutral = "motion-neutral-${w}x$h"
+                frames += FrameSpec(neutral, w, h, 2)
+                frames += FrameSpec("motion-swipe0-${w}x$h", w, h, 2, swipe = 0f, motionOf = neutral)
+                frames += FrameSpec("motion-swipe1-${w}x$h", w, h, 2, swipe = 1f, motionOf = neutral)
+                frames += FrameSpec("motion-tiltleft-${w}x$h", w, h, 2, horizonX = -1f, motionOf = neutral)
+                frames += FrameSpec("motion-tiltright-${w}x$h", w, h, 2, horizonX = 1f, motionOf = neutral)
+                frames += FrameSpec("motion-tiltdown-${w}x$h", w, h, 2, horizonY = -1f, motionOf = neutral)
+                frames += FrameSpec("motion-tiltup-${w}x$h", w, h, 2, horizonY = 1f, motionOf = neutral)
+            }
             return frames
         }
 
         /**
          * Reads `{"frames": [ {"name": "...", "width": 1080, "height": 2400, "pixelSize": 2,
-         * "hud": "LOW", "time": "2026-12-17T21:45", "battery": 73, "pattern": false} ]}`.
+         * "hud": "LOW", "time": "2026-12-17T21:45", "battery": 73, "pattern": false,
+         * "swipe": 0.5, "horizonX": 0, "horizonY": 0} ]}`.
          */
         fun readSpecFile(file: File): List<FrameSpec> {
             val root = JsonReader().parse(file.readText())
@@ -57,6 +76,9 @@ data class FrameSpec(
                     time = if (child.has("time")) LocalDateTime.parse(child.getString("time")) else LocalDateTime.of(2026, 12, 17, 21, 45),
                     battery = child.getInt("battery", 73),
                     pattern = child.getBoolean("pattern", false),
+                    swipe = child.getFloat("swipe", 0.5f),
+                    horizonX = child.getFloat("horizonX", 0f),
+                    horizonY = child.getFloat("horizonY", 0f),
                 )
                 child = child.next
                 i++

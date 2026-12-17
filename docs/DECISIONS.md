@@ -34,3 +34,11 @@ Beslissingen in dit bestand gaan voor `docs/KETTEN_SDD.md`.
 - **Render-tests:** `./gradlew lwjgl3:renderTests` rendert 64 beelden (4 formaten × `pixelSize` 1–4 × HUD-posities, plus het testbeeld) en controleert REQ-01, -02, -03 en -25, plus effen tinten k/5 in het testbeeld. Stand 17-12-2026: 64/64.
 - **Testbeeld (`R` in de desktop-preview):** effen vlakken k/5 en een verloop. Alleen voor ontwikkeling; het alloceert per frame een paar `Pair`-objecten en staat nooit aan op Android.
 - **Desktoptoetsen in fase 2:** `P`, `H`, `R`, `1`–`4` en `F`. De overige toetsen uit §11 komen in de fasen die ze nodig hebben.
+
+**Fase 3 (17-12-2026)**
+- **Printplaat als één mesh:** `PcbGenerator` (pure Kotlin, deterministisch, eigen SplitMix64, geen `MathUtils.random`) maakt quads met per vertex: anker, diepte `s`, offset in art-pixels en intensiteit. `PcbRenderer` bouwt de mesh alleen opnieuw bij een ander art-formaat; per frame zijn er dus nul allocaties. Het aantal vertices is ongeveer 3000 bij art 540 breed.
+- **Minimale breedte in de verte:** de breedte van sporen en pads schaalt met `s`, maar wordt nooit smaller dan 1 art-pixel. Daarom is de breedte een offset op het scherm en geen maat in het voorvlak.
+- **Rustige horizon:** sporen die pas ver weg in beeld komen, staan verder uit elkaar, en maar 30% loopt door tot de verre rand. Zonder die twee regels werd de horizon een dichte band ruis.
+- **Δ in de preview:** in de wallpaperkiezer (`isPreview`) telt de swipe niet mee. Daar is geen swipe, en sommige launchers sturen dan toch een offset.
+- **Swipe zonder offsets:** sommige launchers sturen `NaN` of nooit een offset. Dan blijft `homeOffsetX` 0.5 en staat Δ op 0.
+- **Render-tests:** per formaat een neutraal frame plus swipe 0/1 en horizon ±1 in X en Y. Elk wordt vergeleken met het neutrale frame: het HUD-blok moet pixel-identiek zijn (REQ-11: HUD-verplaatsing 0) en de printplaat moet bewogen zijn (REQ-12). REQ-02 controleert nu alleen boven de printplaat (vanaf 0.24h). Stand: 92/92. De unit tests van `DepthModel` controleren voor elke laagdiepte en elke Δ van −60 tot 60 dat de plantvoet en de printplaatrij even ver schuiven. Ook de afronding is gelijk aan die van de shader.

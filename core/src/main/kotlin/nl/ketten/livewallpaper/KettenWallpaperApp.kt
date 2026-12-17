@@ -8,7 +8,7 @@ import java.time.LocalDateTime
 
 /**
  * Shared by all platforms. Renders on request only (SDD §2.1, §7) through the pipeline of SDD §4.2.
- * Phase 2: HUD block in the intensity FBO, palette pass, pixel grid.
+ * Scene so far: PCB with depth model and launcher swipe (phase 3), HUD block; palette pass and pixel grid (phase 2).
  */
 class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdapter(), WallpaperEvents {
 
@@ -22,9 +22,13 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     @Volatile private var framesAtHide = 0L
     @Volatile private var framesAtTick = 0L
 
-    /** Launcher swipe 0..1 (SDD §3.1). Stored now, used by the depth model from phase 3. */
+    /** Launcher swipe 0..1 (SDD §3.1). Launchers that send no offsets leave it at 0.5. */
     var homeOffsetX = 0.5f
         private set
+
+    /** Gyro horizon −1..1 (SDD §3.1). 0 while the gyro is off; the gyro arrives in phase 8. */
+    var horizonX = 0f
+    var horizonY = 0f
 
     /** True while the wallpaper picker shows the preview. */
     var isPreview = false
@@ -66,9 +70,13 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     override fun render() {
         framesRendered++
         val p = pipeline ?: return
-        p.renderIntensity()
+        p.renderIntensity(deltaX(p), deltaY(p))
         p.renderPalette()
     }
+
+    /** Δ of the depth model (SDD §5.2). In the wallpaper picker the swipe is neutral. */
+    private fun deltaX(p: RenderPipeline) = DepthModel.deltaX(p.artWidth, horizonX, if (isPreview) 0.5f else homeOffsetX)
+    private fun deltaY(p: RenderPipeline) = DepthModel.deltaY(p.artHeight, horizonY)
 
     override fun resume() {
         refreshTexts()
@@ -95,7 +103,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val p = pipeline ?: throw IllegalStateException("not created")
         configure(width, height)
         refreshTexts()
-        p.renderIntensity()
+        p.renderIntensity(deltaX(p), deltaY(p))
         val target = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
         target.begin()
         p.renderPalette()
@@ -141,12 +149,18 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
 
     // ---- Called by the Android wallpaper adapter, on the GL thread ----
 
+    /** Launcher swipe: one render per offset event, then back to the render tier (SDD §7). */
     fun homeOffsetChanged(xOffset: Float) {
-        homeOffsetX = xOffset
+        val v = if (xOffset.isNaN()) 0.5f else xOffset.coerceIn(0f, 1f)
+        if (v == homeOffsetX) return
+        homeOffsetX = v
+        if (visible) Gdx.graphics.requestRendering()
     }
 
     fun previewChanged(preview: Boolean) {
+        if (preview == isPreview) return
         isPreview = preview
+        if (visible) Gdx.graphics.requestRendering()
     }
 
     private fun onGlThread(block: () -> Unit) {

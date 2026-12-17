@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.13 |
+| **Versie** | 3.14 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -56,7 +56,7 @@ Een levend, organisch-elektronisch tafereel op het Android-startscherm (en optio
 
 ## 2. Architectuur
 
-LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 en 2 zijn ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag, intensiteit-FBO, palet-pass met Bayer-dithering, `pixelSize`, frame-export en `renderTests`. De Android-build en lint zijn schoon; REQ-16 moet nog op een toestel worden gecontroleerd. Ga verder met fase 3.
+LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 t/m 3 zijn ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag, intensiteit-FBO, palet-pass met Bayer-dithering, `pixelSize`, frame-export, `renderTests`, de procedurele printplaat (`PcbGenerator`, `PcbRenderer`, `shaders/pcb.*`), `DepthModel` en de launcher-swipe. De Android-build en lint zijn schoon; REQ-16 en de swipe moeten nog op een toestel worden gecontroleerd. Ga verder met fase 4.
 
 | Module | Verantwoordelijkheid | Belangrijkste klassen |
 |---|---|---|
@@ -294,6 +294,8 @@ scherm(p0, s) = VP + (p0 − VP) · s        // p0 = positie in het voorvlak
 Is de gyro uit, dan is `horizonX = horizonY = 0` en komt alleen de launcher-swipe in Δ terecht.
 
 **Printplaat (procedureel):** sporen, pads en vias worden gedefinieerd in voorvlakcoördinaten (`x0`, diepte `s`) en geprojecteerd. Lengtesporen lopen naar het verdwijnpunt; dwarssporen liggen op rijen die naar de horizon dichter op elkaar komen. Plantvoeten ontspringen op pads. Optioneel trekt er langzaam een "gloed" (intensiteit 4/5) langs de sporen naar de planten.
+
+**Uitvoering (fase 3):** de generator werkt met afstand `z = 1/s` (1 tot 10). De rijen liggen op gelijke afstand in `z`, dus op het scherm komen ze naar de horizon dichter op elkaar. Elke vertex is een anker in het printplaatvlak plus een offset in art-pixels op het scherm, zodat sporen en pads in de verte minstens één art-pixel breed blijven. `shaders/pcb.vert` rekent `floor((1 − s)·Δ + 0.5)`, precies zoals `DepthModel.displacement`. Per laag legt de generator een rij pads op `s_i`; hun posities (`layerPads`) zijn de plantvoeten van fase 4. Sporen: tint 2 dichtbij en tint 1 in de verte; pads een tint hoger. De printplaat-seed is vast; per bioom volgt in fase 7.
 
 ### 5.3 HUD-blok en vrije zones
 

@@ -9,12 +9,13 @@ import com.badlogic.gdx.utils.Disposable
 
 /**
  * SDD §4.2: scene pass into an intensity FBO at art resolution, then the palette pass to the output.
- * Phase 2 scene: HUD (and optionally the test figure). Vegetation and PCB follow in phases 3 and 4.
+ * Scene so far: PCB (phase 3), HUD, and optionally the test figure. Vegetation follows in phase 4.
  */
 class RenderPipeline : Disposable {
     val hud = HudRenderer()
     private val palette = PalettePass()
     private val pattern = TestPattern()
+    private val pcb = PcbRenderer()
     private var fbo: FrameBuffer? = null
 
     var outWidth = 0; private set
@@ -43,15 +44,20 @@ class RenderPipeline : Disposable {
             it.colorBufferTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
         }
         hud.resize(artWidth, artHeight)
+        pcb.resize(artWidth, artHeight)
         Gdx.app.log(TAG, "output ${outW}x$outH, pixelSize $pixelSize, art ${artWidth}x$artHeight")
     }
 
-    /** Step 1-2: the scene as intensities into the FBO. */
-    fun renderIntensity() {
+    /** Pad positions per vegetation layer of the current board (for phase 4). */
+    val layerPads: Array<FloatArray> get() = pcb.layerPads
+
+    /** Step 1-2: the scene as intensities into the FBO, back to front. [deltaX]/[deltaY]: Δ of the depth model. */
+    fun renderIntensity(deltaX: Float, deltaY: Float) {
         val f = fbo ?: return
         f.begin()
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
+        pcb.draw(deltaX, deltaY)
         if (testPattern) pattern.draw(artWidth, artHeight)
         hud.draw()
         f.end()
@@ -68,6 +74,7 @@ class RenderPipeline : Disposable {
         hud.dispose()
         palette.dispose()
         pattern.dispose()
+        pcb.dispose()
     }
 
     private companion object {
