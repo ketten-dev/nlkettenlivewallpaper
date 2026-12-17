@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.14 |
+| **Versie** | 3.15 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -221,7 +221,7 @@ De eerste keer dat `SettingsActivity` opent (via het app-icoon of via de wallpap
 | Index | Naam | Hex | Toepassing |
 |---|---|---|---|
 | 0 | AMOLED Zwart | `#000000` | Achtergrond; pixel uit |
-| 1 | Diep Bosgroen | `#143326` | Verre laag, PCB-sporen in de verte |
+| 1 | Diep Bosgroen | `#143326` | Verre laag, PCB-sporen in de verte; het PCB-substraat dithert tussen 0 en 1 |
 | 2 | Schaduwmos | `#2B5843` | Middenlaag, PCB-sporen |
 | 3 | Varenblauwgroen | `#589376` | Voorgrond, datum, subtitel, contactregel |
 | 4 | Sproeigroen | `#A7CFAF` | Highlights, gloeiende sporen, vuurvliegjes, logo, tijd, batterij |
@@ -295,7 +295,16 @@ Is de gyro uit, dan is `horizonX = horizonY = 0` en komt alleen de launcher-swip
 
 **Printplaat (procedureel):** sporen, pads en vias worden gedefinieerd in voorvlakcoördinaten (`x0`, diepte `s`) en geprojecteerd. Lengtesporen lopen naar het verdwijnpunt; dwarssporen liggen op rijen die naar de horizon dichter op elkaar komen. Plantvoeten ontspringen op pads. Optioneel trekt er langzaam een "gloed" (intensiteit 4/5) langs de sporen naar de planten.
 
-**Uitvoering (fase 3):** de generator werkt met afstand `z = 1/s` (1 tot 10). De rijen liggen op gelijke afstand in `z`, dus op het scherm komen ze naar de horizon dichter op elkaar. Elke vertex is een anker in het printplaatvlak plus een offset in art-pixels op het scherm, zodat sporen en pads in de verte minstens één art-pixel breed blijven. `shaders/pcb.vert` rekent `floor((1 − s)·Δ + 0.5)`, precies zoals `DepthModel.displacement`. Per laag legt de generator een rij pads op `s_i`; hun posities (`layerPads`) zijn de plantvoeten van fase 4. Sporen: tint 2 dichtbij en tint 1 in de verte; pads een tint hoger. De printplaat-seed is vast; per bioom volgt in fase 7.
+**Uitvoering (fase 3):** de generator werkt in bordcoördinaten `x` (voorvlak, art-pixels) en `d = VP0.y · z` (afstand, art-pixels, `s = VP0.y / d`). Een vierkant op de printplaat ziet er onderaan het scherm vierkant uit en wordt naar de horizon platter. Elke vertex is een anker in het printplaatvlak plus een offset in art-pixels op het scherm, zodat sporen en pads in de verte minstens één art-pixel breed blijven.
+
+Inhoud, getekend van achter naar voren:
+- **Substraat:** een lichte gradient van intensiteit 0.12 aan de onderrand naar 0 aan de verre rand. Die dithert tussen zwart en tint 1 en blijft onder tint 1, zodat de sporen erop zichtbaar blijven.
+- **Koper:** sporen van 1.8 eenheden breed, octilineair gerouteerd (rechte stukken en 45°-bochten, minstens drie stappen tussen twee bochten), met een clearance-raster zodat sporen elkaar niet kruisen. Er zijn bussen van 3–6 parallelle sporen met gezamenlijke 45°-knikken (miter-offset), en verbindingen tussen pinnen. Een verbinding die meer dan twee keer zo lang wordt als de rechte afstand, valt weg.
+- **Silkscreen:** contouren van de componenten, met een pin-1-markering.
+- **Footprints:** 0805, SOT-23, SOIC-8/14/16, QFP, pinheaders (pin 1 vierkant) en elco's. Ze staan alleen dichtbij (`z ≤ 2.4`), want verder weg worden ze ruis.
+- **Vias en through-hole pads:** een annular ring met een zwart boorgat. Wordt een ring op het scherm te klein, dan wordt het een koperen stip.
+
+In deze tekst is 1 eenheid gelijk aan `artW / 540`, dus 1 art-pixel op een 1080 brede telefoon bij `pixelSize` 2. `shaders/pcb.vert` rekent `floor((1 − s)·Δ + 0.5)`, precies zoals `DepthModel.displacement`. Per laag legt de generator een rij pads op `s_i`; hun posities (`layerPads`) zijn de plantvoeten van fase 4. Sporen en silkscreen: tint 2 dichtbij, tint 1 in de verte. Pads en vias: een tint hoger. Boorgaten: 0. De printplaat-seed is vast; per bioom volgt in fase 7.
 
 ### 5.3 HUD-blok en vrije zones
 

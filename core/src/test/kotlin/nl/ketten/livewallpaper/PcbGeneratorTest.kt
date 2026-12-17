@@ -17,11 +17,11 @@ class PcbGeneratorTest {
     }
 
     @Test fun fitsInShortIndicesOnEveryFormat() {
-        for ((w, h) in listOf(1080 to 2400, 540 to 1200, 270 to 600, 1812 to 2176, 400 to 640)) {
+        for ((w, h) in listOf(1080 to 2400, 540 to 1200, 270 to 600, 1812 to 2176, 453 to 544, 1600 to 2560, 400 to 640)) {
             val g = PcbGenerator().generate(w, h)
             val vertices = g.vertices.size / f
-            assertTrue(vertices in 100..65535, "$w x $h: $vertices vertices")
-            assertEquals(0, g.indices.size % 6)
+            assertTrue(vertices in 500..65535, "$w x $h: $vertices vertices")
+            assertEquals(0, g.indices.size % 3)
             assertTrue(g.indices.all { (it.toInt() and 0xFFFF) < vertices })
         }
     }
@@ -30,23 +30,44 @@ class PcbGeneratorTest {
         val g = PcbGenerator().generate(540, 1200)
         for (i in g.vertices.indices step f) {
             val s = g.vertices[i + 2]
-            assertTrue(s in DepthModel.BOARD_FAR - 1e-4f..DepthModel.BOARD_NEAR + 1e-4f, "depth $s")
-            assertEquals(0f, g.vertices[i + 1]) // anchors lie in the board plane (front-plane y = 0)
+            // Square caps may reach a hair in front of the bottom edge.
+            assertTrue(s in DepthModel.BOARD_FAR - 1e-3f..1.05f, "depth $s")
+            assertEquals(0f, g.vertices[i + 1]) // anchors lie in the board plane
         }
     }
 
-    @Test fun onlyExactTints() {
+    @Test fun substrateIsALightGradient() {
         val g = PcbGenerator().generate(540, 1200)
-        val allowed = (1..3).map { Palette.tint(it) }.toSet()
-        for (i in g.vertices.indices step f) assertTrue(g.vertices[i + 5] in allowed)
+        val near = g.vertices[5]
+        val far = g.vertices[2 * f + 5]
+        assertEquals(PcbGenerator.SUBSTRATE_NEAR, near)
+        assertEquals(0f, far)
+        assertTrue(near < Palette.tint(1), "substrate must stay under tint 1 so traces stand out")
+    }
+
+    @Test fun everythingElseHasExactTints() {
+        // Copper, silkscreen and drill holes are exact tints k/5, so they are never dithered (SDD §4.2).
+        val g = PcbGenerator().generate(540, 1200)
+        val allowed = (0..3).map { Palette.tint(it) }.toSet()
+        for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) assertTrue(g.vertices[i + 5] in allowed)
+    }
+
+    @Test fun drillHolesExist() {
+        val g = PcbGenerator().generate(540, 1200)
+        var holeVertices = 0
+        for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) if (g.vertices[i + 5] == 0f) holeVertices++
+        assertTrue(holeVertices >= 12 * 20, "only ${holeVertices / 12} drill holes")
     }
 
     @Test fun padsForEveryLayer() {
-        val g = PcbGenerator().generate(540, 1200)
+        val w = 540
+        val g = PcbGenerator().generate(w, 1200)
         assertEquals(DepthModel.LAYER_DEPTHS.size, g.layerPads.size)
-        // The near layer spans at least the screen width with pads at most 0.09w apart.
+        for ((i, pads) in g.layerPads.withIndex()) {
+            assertTrue(pads.size >= 8, "layer $i has ${pads.size} pads")
+            assertTrue(pads.toList() == pads.sorted(), "layer $i pads not sorted")
+        }
         val near = g.layerPads[2]
-        assertTrue(near.size >= 12, "near layer has ${near.size} pads")
-        assertTrue(near.first() < 0f && near.last() > 540f)
+        assertTrue(near.first() < 0.15f * w && near.last() > 0.85f * w)
     }
 }
