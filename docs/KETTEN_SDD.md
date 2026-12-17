@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.7 |
+| **Versie** | 3.8 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -258,7 +258,7 @@ Zo blijft elk effect binnen het palet. Er worden geen vooraf geditherde PNG's ge
 ### 4.4 Typografie en logo
 
 - Pixelfont met OFL-licentie (standaard *Silkscreen*, tenzij de eigenaar in `docs/DECISIONS.md` een ander kiest), gerenderd via gdx-freetype met `mono = true` (geen anti-aliasing), op een grootte in hele art-pixels. Wordt aangemaakt bij `create` en bij wijziging van het formaat. Neem `OFL.txt` op in de assets.
-- Logo: `logo_ketten.png`, 1-bit (wit op transparant), getekend met intensiteit 4/5. Terugval: het woord "KETTEN" in het pixelfont.
+- **Logo:** `logo_ketten_mark.png`, de kettingschakel met scheut uit het app-icoon (50×39 px). Het is een grijswaardenkaart: pixelwaarde / 255 = intensiteit, en 0 betekent niets tekenen. Teken het in de intensiteit-FBO met een geheel schaalgetal `m = max(1, round(0.045 · FBO-hoogte / 39))`, Nearest, zodat de palet-pass het net zo kleurt als de rest van de scène. Direct eronder staat het woord `KETTEN` in het pixelfont (tint 4). Ontbreekt het bestand, dan alleen het woord.
 
 ---
 
@@ -301,13 +301,14 @@ Logo, subtitel en HUD vormen samen **één blok** van 0.26h hoog en 0.70w breed,
 
 | Element | Offset | Tint |
 |---|---|---|
-| KETTEN-logo | +0.090h | 4 |
-| — ORGANIC // HARDWARE — | +0.055h | 3 |
+| Kettingschakel (`logo_ketten_mark.png`) | +0.100h (midden) | uit het bestand |
+| `KETTEN` (pixelfont) | +0.062h | 4 |
+| — ORGANIC // HARDWARE — | +0.037h | 3 |
 | Tijd `HH:mm` | −0.005h | 4 |
 | Datum | −0.045h | 3 |
 | Batterij `BAT 73%` / `BAT --%` | −0.080h | 4 |
-| Contactregel (optioneel) | −0.115h | 3 |
-| `PREVIEW` (alleen bij overrides) | +0.120h, klein | 3 |
+| Contactregel (optioneel) | −0.110h | 3 |
+| `PREVIEW` (alleen bij overrides) | −0.125h, klein | 3 |
 
 | `hud_position` | Midden van het blok | Bereik |
 |---|---|---|
@@ -456,7 +457,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 
 **Runtime-assets (`android/assets/`)**
 
-- `logo_ketten.png`: 1-bit pixelversie van het logo. Wordt door de eigenaar aangeleverd; maak het niet zelf. Tot die tijd geldt de tekstterugval (§4.4).
+- `logo_ketten_mark.png`: kopieer uit `docs/brand/` (gemaakt met `tools/make_icon.py`; niet zelf hertekenen).
 - `fonts/<pixelfont>.ttf` + `fonts/OFL.txt`.
 - Shaders: `shaders/vegetation.vert/.frag`, `shaders/pcb.vert/.frag`, `shaders/palette.frag`.
 
