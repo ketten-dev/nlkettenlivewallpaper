@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.15 |
+| **Versie** | 3.16 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -303,6 +303,9 @@ Inhoud, getekend van achter naar voren:
 - **Silkscreen:** contouren van de componenten, met een pin-1-markering.
 - **Footprints:** 0805, SOT-23, SOIC-8/14/16, QFP, pinheaders (pin 1 vierkant) en elco's. Ze staan alleen dichtbij (`z ≤ 2.4`), want verder weg worden ze ruis.
 - **Vias en through-hole pads:** een annular ring met een zwart boorgat. Wordt een ring op het scherm te klein, dan wordt het een koperen stip.
+- **Componenten met relief:** behuizingen als blokken en cilinders met hoogte. Een punt op hoogte `h` projecteert op `y = VP0.y + (h − VP0.y)·s`; het anker `(x, h)` beweegt dus met het dieptemodel mee. IC's (SOIC, QFP, SOT-23) zijn donker epoxy met een lichtere rand, een zwart voorvlak en pootjes in tint 3. Weerstanden en condensatoren 0805 hebben eindkappen in tint 3. Elco's zijn blikjes (SMD op een voetje, radiaal staand) met een min-markering. Pinheaders hebben een zwarte drager met pinnen in tint 4: het hoogste reliëf. Ze worden getekend van ver naar dichtbij, gemeten vanaf het oog op `(VP0.x, hoogte VP0.y, d = 0)`.
+- **Verdeling in een V:** drie rijen blikvangers, altijd bestukt. Vooraan (`z` 1.12–1.45) over de volle breedte, daarachter (`z` 1.55–1.9) smaller, en achteraan (`z` 1.95–2.3) een paar kleine bij het midden. Van de overige footprints wordt binnen een V die smaller wordt met de afstand een afnemend deel bestukt. Voorbij `z = 2.5`, of als een component op het scherm smaller is dan 4 art-pixels, blijft de footprint leeg.
+- **Volgorde met de planten:** behuizingen vóór de plantrij van laag 2 staan in een apart deel van de mesh (`frontIndexStart`). Fase 4 tekent dat deel na laag 2, zodat planten van laag 2 er niet overheen vallen.
 
 In deze tekst is 1 eenheid gelijk aan `artW / 540`, dus 1 art-pixel op een 1080 brede telefoon bij `pixelSize` 2. `shaders/pcb.vert` rekent `floor((1 − s)·Δ + 0.5)`, precies zoals `DepthModel.displacement`. Per laag legt de generator een rij pads op `s_i`; hun posities (`layerPads`) zijn de plantvoeten van fase 4. Sporen en silkscreen: tint 2 dichtbij, tint 1 in de verte. Pads en vias: een tint hoger. Boorgaten: 0. De printplaat-seed is vast; per bioom volgt in fase 7.
 

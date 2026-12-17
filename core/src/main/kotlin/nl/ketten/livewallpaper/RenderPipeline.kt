@@ -57,7 +57,9 @@ class RenderPipeline : Disposable {
         f.begin()
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
-        pcb.draw(deltaX, deltaY)
+        pcb.drawBoard(deltaX, deltaY)
+        // Phase 4: vegetation layers 1 and 2 go here, before the bodies in front of layer 2, then layer 3.
+        pcb.drawFront(deltaX, deltaY)
         if (testPattern) pattern.draw(artWidth, artHeight)
         hud.draw()
         f.end()

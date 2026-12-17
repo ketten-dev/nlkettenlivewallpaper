@@ -21,9 +21,11 @@ import kotlin.math.sqrt
  * the bottom edge of the screen and flattens towards the horizon, as a real board in perspective does.
  *
  * Layout, in this order: buses of parallel traces, the plant pads per vegetation layer, component footprints
- * (SMD and through-hole), traces routed from the pins (octilinear: straight runs and 45° turns, with a
+ * (SMD and through-hole, populated with bodies in a V: full at the front, thinning out with distance), traces routed from the pins (octilinear: straight runs and 45° turns, with a
  * clearance grid so traces do not cross), stitching vias and the board edge. Drawn back to front: substrate
- * (a light gradient), copper traces, silkscreen, pads and vias with their drill holes.
+ * (a light gradient), copper traces, silkscreen, pads and vias with their drill holes, and the component bodies
+ * (boxes and cylinders with height, far to near). A point at height h projects to y = VP0.y + (h − VP0.y)·s, so the
+ * vertex anchor (x, h) at depth s moves with the depth model like everything else.
  *
  * Every vertex is an anchor on the board at depth s plus a screen offset in art pixels; shaders/pcb.vert
  * moves the anchor with the depth model. The offset only keeps thin shapes at least one art pixel wide.
@@ -36,7 +38,37 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
 
     private class PadDef(val ring: Boolean, val square: Boolean, val x: Float, val d: Float, val a: Float, val b: Float)
     private class Pin(val x: Float, val d: Float, val dir: Int) { var used = false }
-    private class Footprint(val pads: List<PadDef>, val silk: List<FloatArray>, val pins: List<Pin>, val hx: Float, val hd: Float)
+    private class Footprint(
+        val pads: List<PadDef>, val silk: List<FloatArray>, val pins: List<Pin>, val hx: Float, val hd: Float,
+        val body: List<Solid> = emptyList(),
+        /** Headers stay across the view: turned, their pins would line up behind each other into one bar. */
+        val rotatable: Boolean = true,
+    )
+
+    /**
+     * Part of a component body, in board units with height h above the board.
+     * Box: x0..x1, d0..d1, h0..h1; faces top/front/side in their own tint, [inner] an inset on the top (a bevelled
+     * package). Cylinder: centre (x0, d0), radius x1; [mark] a crescent on the top (polarity of an electrolytic).
+     * [onTop] parts are drawn after the other parts of their component (pins, the can of an electrolytic).
+     */
+    private class Solid(
+        val box: Boolean, val x0: Float, val d0: Float, val x1: Float, val d1: Float, val h0: Float, val h1: Float,
+        val top: Float, val front: Float, val side: Float, val inner: Float = -1f, val mark: Float = -1f, val onTop: Boolean = false,
+    ) {
+        fun moved(x: Float, d: Float) =
+            if (box) Solid(true, x0 + x, d0 + d, x1 + x, d1 + d, h0, h1, top, front, side, inner, mark, onTop)
+            else Solid(false, x0 + x, d0 + d, x1, d1, h0, h1, top, front, side, inner, mark, onTop)
+
+        fun swapped() =
+            if (box) Solid(true, d0, x0, d1, x1, h0, h1, top, front, side, inner, mark, onTop)
+            else Solid(false, d0, x0, x1, d1, h0, h1, top, front, side, inner, mark, onTop)
+
+        val cx get() = if (box) 0.5f * (x0 + x1) else x0
+        val cd get() = if (box) 0.5f * (d0 + d1) else d0
+    }
+
+    /** A body part with its draw order: components far from the eye first, then the parts of one component. */
+    private class BodyPart(val solid: Solid, val compKey: Float, val partKey: Float, val inFront: Boolean)
     private class Placed(val id: Int, val x: Float, val d: Float, val pins: List<Pin>)
 
     private enum class Mode { NET, FAR, NEAR, FANOUT }
@@ -67,6 +99,10 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
 
         val traceW = 1.8f * k
         val comps = ArrayList<Placed>()
+        val bodies = ArrayList<BodyPart>()
+
+        /** Distance of the plant row of layer 2; bodies in front of it are drawn after that layer (phase 4). */
+        val dLayer2 = vpy / DepthModel.LAYER_DEPTHS[1]
 
         fun halfVisible(d: Float) = (0.5f * w + margin) * d / vpy
 
@@ -74,6 +110,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             drawSubstrate()
             repeat(2 + rnd.int(0, 3)) { bus() }
             val layerPads = plantPads()
+            placeHeroes()
             placeComponents()
             routeComponents()
             repeat(3 + rnd.int(0, 4)) { stitching() }
@@ -110,6 +147,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         /** Free if the cell and its neighbours hold nothing, or only [a] or [b]. Beyond the detail region: free. */
         fun pointFree(x: Float, d: Float, a: Int, b: Int): Boolean {
             if (d >= dDetail) return abs(x - vpx) < halfVisible(d)
+            if (d < dNear) return false // nothing in front of the bottom edge of the screen
             val i = cellOf(x, d)
             if (i < 0) return false
             val c = i % cols
@@ -307,23 +345,77 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                     r < 0.87f -> capacitor() to 2.0f
                     else -> testPoint() to 2.4f
                 }
-                val f = if (rnd.chance(0.5f)) fp else rotate(fp)
+                val f = if (rnd.chance(0.5f) || !fp.rotatable) fp else rotate(fp)
                 val z = rnd.range(1.08f, zMax)
-                val d = vpy * z
-                val x = vpx + rnd.range(-0.5f, 0.5f) * w * z
-                val clr = 1.5f * g
-                if (d - f.hd < dNear) continue
-                if (!rectFree(x - f.hx - clr, d - f.hd - clr, x + f.hx + clr, d + f.hd + clr)) continue
-                val id = nextId++
-                markRect(x - f.hx, d - f.hd, x + f.hx, d + f.hd, id)
-                for (s in f.silk) silk.segment(x + s[0], d + s[1], x + s[2], d + s[3], 0.9f * k, Palette.tint(2))
-                for (p in f.pads) {
-                    if (p.ring) pads.ring(x + p.x, d + p.d, p.a, p.b, padTint(d), p.square)
-                    else pads.rect(x + p.x - p.a, d + p.d - p.b, x + p.x + p.a, d + p.d + p.b, padTint(d))
-                }
-                comps += Placed(id, x, d, f.pins.map { Pin(x + it.x, d + it.d, it.dir) })
-                placed++
+                if (tryPlace(f, vpx + rnd.range(-0.5f, 0.5f) * w * z, vpy * z, hero = false)) placed++
             }
+        }
+
+        /**
+         * The eye-catchers, always populated, in three rows that form a V: up front over the full width an SMD
+         * electrolytic, SOICs, a QFP, a radial electrolytic and a pin header; behind them a narrower row of
+         * smaller parts; then a few small ones near the centre.
+         */
+        fun placeHeroes() {
+            heroRow(listOf(smdElco(), soic(8), qfp(10), capacitor(), header(5, 2), smdElco(), soic(14)), 1.12f, 1.45f, 0.85f)
+            heroRow(listOf(soic(8), header(4, 1), smdElco(), qfp(8), soic(16)), 1.55f, 1.9f, 0.55f)
+            heroRow(listOf(sot23(), soic(8), passive(), sot23()), 1.95f, 2.3f, 0.3f)
+        }
+
+        fun heroRow(row: List<Footprint>, zMin: Float, zMax: Float, spread: Float) {
+            for ((i, fp) in row.withIndex()) {
+                for (attempt in 0 until 40) {
+                    val f = if (rnd.chance(0.5f) || !fp.rotatable) fp else rotate(fp)
+                    val z = rnd.range(zMin, zMax)
+                    val frac = -spread + 2f * spread * (i + rnd.range(0.15f, 0.85f)) / row.size
+                    if (tryPlace(f, vpx + frac * 0.5f * w * z, vpy * z, hero = true)) break
+                }
+            }
+        }
+
+        fun tryPlace(f: Footprint, x: Float, d: Float, hero: Boolean): Boolean {
+            val clr = 1.5f * g
+            if (d - f.hd < dNear) return false
+            if (!rectFree(x - f.hx - clr, d - f.hd - clr, x + f.hx + clr, d + f.hd + clr)) return false
+            val id = nextId++
+            markRect(x - f.hx, d - f.hd, x + f.hx, d + f.hd, id)
+            for (s in f.silk) silk.segment(x + s[0], d + s[1], x + s[2], d + s[3], 0.9f * k, Palette.tint(2))
+            for (p in f.pads) {
+                if (p.ring) pads.ring(x + p.x, d + p.d, p.a, p.b, padTint(d), p.square)
+                else pads.rect(x + p.x - p.a, d + p.d - p.b, x + p.x + p.a, d + p.d + p.b, padTint(d))
+            }
+            comps += Placed(id, x, d, f.pins.map { Pin(x + it.x, d + it.d, it.dir) })
+            if (f.body.isNotEmpty() && (hero || populated(f, x, d))) {
+                val compKey = eyeDistance(x, 0f, d)
+                val inFront = d - f.hd < dLayer2
+                for (b in f.body) {
+                    val m = b.moved(x, d)
+                    val partKey = eyeDistance(m.cx, 0.5f * (m.h0 + m.h1), m.cd) - if (m.onTop) 1e9f else 0f
+                    bodies += BodyPart(m, compKey, partKey, inFront)
+                }
+            }
+            return true
+        }
+
+        /**
+         * Which footprints get a component: a V on the board, wide and full at the front, narrowing towards the
+         * centre and thinning out with distance, until bodies are too small to read.
+         */
+        fun populated(f: Footprint, x: Float, d: Float): Boolean {
+            val z = d / vpy
+            if (z > POP_Z_MAX) return false
+            if (2f * f.hx / z < 4f) return false // narrower than 4 art pixels on the screen: no point
+            val frac = abs(x - vpx) / z / (0.5f * w)
+            if (frac > 1.15f - 0.9f * (z - 1f) / (POP_Z_MAX - 1f)) return false
+            val p = ((POP_Z_MAX - z) / (POP_Z_MAX - 1.5f)).coerceIn(0f, 1f)
+            return rnd.chance(p)
+        }
+
+        /** Distance from the eye at (VP0.x, height VP0.y, d = 0): painter's order for bodies. */
+        fun eyeDistance(x: Float, h: Float, d: Float): Float {
+            val dx = x - vpx
+            val dh = h - vpy
+            return sqrt(dx * dx + dh * dh + d * d)
         }
 
         fun routeComponents() {
@@ -353,7 +445,27 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             f.silk.map { floatArrayOf(it[1], it[0], it[3], it[2]) },
             f.pins.map { Pin(it.d, it.x, SWAP_DIR[it.dir]) },
             f.hd, f.hx,
+            f.body.map { it.swapped() },
         )
+
+        // Body tints: dark epoxy with a lighter rim, black front faces for relief, bright metal.
+        val t0 get() = Palette.tint(0)
+        val t1 get() = Palette.tint(1)
+        val t2 get() = Palette.tint(2)
+        val t3 get() = Palette.tint(3)
+        val t4 get() = Palette.tint(4)
+
+        fun box(x0: Float, d0: Float, x1: Float, d1: Float, h0: Float, h1: Float, top: Float, front: Float, side: Float, inner: Float = -1f, onTop: Boolean = false) =
+            Solid(true, x0 * k, d0 * k, x1 * k, d1 * k, h0 * k, h1 * k, top, front, side, inner, -1f, onTop)
+
+        fun cylinder(x: Float, d: Float, r: Float, h0: Float, h1: Float, top: Float, side: Float, mark: Float, onTop: Boolean) =
+            Solid(false, x * k, d * k, r * k, 0f, h0 * k, h1 * k, top, side, side, -1f, mark, onTop)
+
+        /** Epoxy package: lighter rim, dark top, black front. */
+        fun pkg(x0: Float, d0: Float, x1: Float, d1: Float, h0: Float, h1: Float) = box(x0, d0, x1, d1, h0, h1, t2, t0, t0, inner = t1)
+
+        /** Gull-wing lead from the package to the pad. */
+        fun lead(x0: Float, d0: Float, x1: Float, d1: Float) = box(x0, d0, x1, d1, 0f, 1.1f, t3, t2, t2)
 
         fun box(hx: Float, hd: Float) = listOf(
             floatArrayOf(-hx, -hd, hx, -hd), floatArrayOf(hx, -hd, hx, hd),
@@ -363,7 +475,13 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         /** Two-terminal SMD part (0805). */
         fun passive(): Footprint {
             val pads = listOf(PadDef(false, false, -3.2f * k, 0f, 1.6f * k, 2f * k), PadDef(false, false, 3.2f * k, 0f, 1.6f * k, 2f * k))
-            return Footprint(pads, emptyList(), listOf(Pin(-3.2f * k, 0f, 6), Pin(3.2f * k, 0f, 2)), 4.8f * k, 2f * k)
+            val resistor = rnd.chance(0.5f)
+            val body = listOf(
+                box(-4f, -1.5f, -2.4f, 1.5f, 0f, 1.8f, t3, t2, t2),
+                box(2.4f, -1.5f, 4f, 1.5f, 0f, 1.8f, t3, t2, t2),
+                if (resistor) box(-2.4f, -1.5f, 2.4f, 1.5f, 0f, 1.8f, t1, t0, t0) else box(-2.4f, -1.5f, 2.4f, 1.5f, 0f, 1.8f, t2, t1, t1),
+            )
+            return Footprint(pads, emptyList(), listOf(Pin(-3.2f * k, 0f, 6), Pin(3.2f * k, 0f, 2)), 4.8f * k, 2f * k, body)
         }
 
         fun sot23(): Footprint {
@@ -373,7 +491,11 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 PadDef(false, false, 0f, 3.8f * k, 1.2f * k, 1.6f * k),
             )
             val pins = listOf(Pin(-3.6f * k, -3.8f * k, 4), Pin(3.6f * k, -3.8f * k, 4), Pin(0f, 3.8f * k, 0))
-            return Footprint(pads, box(5.2f * k, 1.6f * k), pins, 5.2f * k, 5.4f * k)
+            val body = listOf(
+                pkg(-2.6f, -1.4f, 2.6f, 1.4f, 0.3f, 3f),
+                lead(-4.1f, -4.3f, -3.1f, -1.4f), lead(3.1f, -4.3f, 4.1f, -1.4f), lead(-0.5f, 1.4f, 0.5f, 4.3f),
+            )
+            return Footprint(pads, box(5.2f * k, 1.6f * k), pins, 5.2f * k, 5.4f * k, body)
         }
 
         /** SOIC-n: two rows of pads with pitch 1.27 mm (3.8 units), body outline and a pin-1 mark. */
@@ -392,7 +514,15 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             val hd = half * pitch / 2f + 0.8f * k
             val silkLines = box(3.6f * k, hd).toMutableList()
             silkLines += floatArrayOf(-2.4f * k, -hd + 1.6f * k, -1.6f * k, -hd + 1.6f * k) // pin-1 mark
-            return Footprint(pads, silkLines, pins, 8.8f * k, hd + 0.4f * k)
+            val bd = hd / k - 0.3f
+            val body = ArrayList<Solid>()
+            body += pkg(-3.8f, -bd, 3.8f, bd, 0.4f, 4.5f)
+            for (i in 0 until half) {
+                val dd = (i - (half - 1) / 2f) * 3.8f
+                body += lead(-7.4f, dd - 0.55f, -3.8f, dd + 0.55f)
+                body += lead(3.8f, dd - 0.55f, 7.4f, dd + 0.55f)
+            }
+            return Footprint(pads, silkLines, pins, 8.8f * k, hd + 0.4f * k, body)
         }
 
         /** QFP: pads on four sides, pitch 3 units. */
@@ -411,7 +541,18 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             val b = m * pitch / 2f + 0.8f * k
             val silkLines = box(b, b).toMutableList()
             silkLines += floatArrayOf(-b + 1.5f * k, -b + 1.5f * k, -b + 2.3f * k, -b + 1.5f * k)
-            return Footprint(pads, silkLines, pins, c + 2f * k, c + 2f * k)
+            val bb = b / k
+            val cc = c / k
+            val body = ArrayList<Solid>()
+            body += pkg(-bb, -bb, bb, bb, 0.3f, 4f)
+            for (i in 0 until m) {
+                val t = (i - (m - 1) / 2f) * 3f
+                body += lead(-cc, t - 0.45f, -bb, t + 0.45f)
+                body += lead(bb, t - 0.45f, cc, t + 0.45f)
+                body += lead(t - 0.45f, -cc, t + 0.45f, -bb)
+                body += lead(t - 0.45f, bb, t + 0.45f, cc)
+            }
+            return Footprint(pads, silkLines, pins, c + 2f * k, c + 2f * k, body)
         }
 
         /** Pin header, through-hole, pitch 2.54 mm (7.6 units); pin 1 has a square pad. */
@@ -427,7 +568,11 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             }
             val hx = n * pitch / 2f
             val hd = rowsN * pitch / 2f
-            return Footprint(pads, box(hx, hd), pins, hx + 0.5f * k, hd + 0.5f * k)
+            // Black plastic carrier with bright square pins sticking up: the most relief on the board.
+            val body = ArrayList<Solid>()
+            body += box(-hx / k + 0.3f, -hd / k + 0.3f, hx / k - 0.3f, hd / k - 0.3f, 0f, 7.5f, t1, t0, t0)
+            for (p in pads) body += box(p.x / k - 0.8f, p.d / k - 0.8f, p.x / k + 0.8f, p.d / k + 0.8f, 0f, 18f, t4, t3, t3, onTop = true)
+            return Footprint(pads, box(hx, hd), pins, hx + 0.5f * k, hd + 0.5f * k, body, rotatable = false)
         }
 
         /** Electrolytic capacitor: round outline, two through-hole pads, a + mark. */
@@ -443,7 +588,24 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             silkLines += floatArrayOf(-7f * k, -5.5f * k, -5f * k, -5.5f * k)
             silkLines += floatArrayOf(-6f * k, -6.5f * k, -6f * k, -4.5f * k)
             val pads = listOf(PadDef(true, true, -3.5f * k, 0f, 2.4f * k, 1.1f * k), PadDef(true, false, 3.5f * k, 0f, 2.4f * k, 1.1f * k))
-            return Footprint(pads, silkLines, listOf(Pin(-3.5f * k, 0f, 6), Pin(3.5f * k, 0f, 2)), r + 0.5f * k, r + 0.5f * k)
+            val body = listOf(cylinder(0f, 0f, 8.5f, 0f, 17f, t3, t2, t1, onTop = false))
+            return Footprint(pads, silkLines, listOf(Pin(-3.5f * k, 0f, 6), Pin(3.5f * k, 0f, 2)), r + 0.5f * k, r + 0.5f * k, body)
+        }
+
+        /** SMD electrolytic: square plastic base, aluminium can with a dark polarity crescent on top. */
+        fun smdElco(): Footprint {
+            val pads = listOf(PadDef(false, false, -7.5f * k, 0f, 2.6f * k, 1.7f * k), PadDef(false, false, 7.5f * k, 0f, 2.6f * k, 1.7f * k))
+            val e = 9.5f * k
+            val c = 3f * k
+            val silkLines = listOf(
+                floatArrayOf(-e + c, -e, e, -e), floatArrayOf(e, -e, e, e), floatArrayOf(e, e, -e + c, e),
+                floatArrayOf(-e + c, e, -e, e - c), floatArrayOf(-e, e - c, -e, -e + c), floatArrayOf(-e, -e + c, -e + c, -e),
+            )
+            val body = listOf(
+                box(-8.5f, -8.5f, 8.5f, 8.5f, 0f, 2.5f, t1, t0, t0),
+                cylinder(0f, 0f, 7.6f, 2.5f, 15f, t4, t3, t1, onTop = true),
+            )
+            return Footprint(pads, silkLines, listOf(Pin(-7.5f * k, 0f, 6), Pin(7.5f * k, 0f, 2)), 10f * k, 10f * k, body)
         }
 
         fun testPoint(): Footprint {
@@ -564,7 +726,11 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         }
 
         fun merge(layerPads: Array<FloatArray>): PcbGeometry {
-            val layers = listOf(substrate, copper, silk, pads)
+            val back = MeshOut(vpx, vpy)
+            val front = MeshOut(vpx, vpy)
+            bodies.sortWith(compareByDescending<BodyPart> { it.compKey }.thenByDescending { it.partKey })
+            for (b in bodies) (if (b.inFront) front else back).solid(b.solid)
+            val layers = listOf(substrate, copper, silk, pads, back, front)
             val vSize = layers.sumOf { it.v.size }
             val iSize = layers.sumOf { it.idx.size }
             val vertexCount = vSize / FLOATS_PER_VERTEX
@@ -582,7 +748,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 vo += lv.size
                 io += li.size
             }
-            return PcbGeometry(v, idx, layerPads)
+            return PcbGeometry(v, idx, layerPads, iSize - front.idx.size)
         }
     }
 
@@ -600,6 +766,86 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             v.add(x); v.add(0f); v.add(vpy / d)
             v.add(screenX - sx(x, d)); v.add(screenY - sy(d))
             v.add(intensity)
+        }
+
+        /** Screen y of a point at height [h] above the board. */
+        fun sy3(d: Float, h: Float) = vpy + (h - vpy) * vpy / d
+
+        /** Convex polygon at heights [hs], anchored at (x, h) with depth s; widened like [polygon]. */
+        fun poly3(xs: FloatArray, ds: FloatArray, hs: FloatArray, intensity: Float) {
+            val n = xs.size
+            val px = FloatArray(n) { sx(xs[it], ds[it]) }
+            val py = FloatArray(n) { sy3(ds[it], hs[it]) }
+            widen(px)
+            widen(py)
+            val base = count
+            for (i in 0 until n) {
+                v.add(xs[i]); v.add(hs[i]); v.add(vpy / ds[i])
+                v.add(px[i] - sx(xs[i], ds[i])); v.add(py[i] - sy3(ds[i], hs[i]))
+                v.add(intensity)
+            }
+            fan(base, n)
+        }
+
+        fun solid(b: Solid) = if (b.box) box(b) else cylinder(b)
+
+        /** A box: the visible side face, the front face and the top (with an optional inset). */
+        private fun box(b: Solid) {
+            val (x0, d0, x1, d1, h0) = floatArrayOf(b.x0, b.d0, b.x1, b.d1, b.h0)
+            val h1 = b.h1
+            if (x1 < vpx) poly3(floatArrayOf(x1, x1, x1, x1), floatArrayOf(d0, d1, d1, d0), floatArrayOf(h0, h0, h1, h1), b.side)
+            if (x0 > vpx) poly3(floatArrayOf(x0, x0, x0, x0), floatArrayOf(d1, d0, d0, d1), floatArrayOf(h0, h0, h1, h1), b.side)
+            poly3(floatArrayOf(x0, x1, x1, x0), floatArrayOf(d0, d0, d0, d0), floatArrayOf(h0, h0, h1, h1), b.front)
+            poly3(floatArrayOf(x0, x1, x1, x0), floatArrayOf(d0, d0, d1, d1), floatArrayOf(h1, h1, h1, h1), b.top)
+            if (b.inner >= 0f) {
+                val i = 0.22f * min(x1 - x0, d1 - d0)
+                if (i * vpy / d1 >= 1f) {
+                    poly3(floatArrayOf(x0 + i, x1 - i, x1 - i, x0 + i), floatArrayOf(d0 + i, d0 + i, d1 - i, d1 - i), floatArrayOf(h1, h1, h1, h1), b.inner)
+                }
+            }
+        }
+
+        /** A standing cylinder: its silhouette (convex hull of bottom and top circle), the top, a polarity crescent. */
+        private fun cylinder(b: Solid) {
+            val n = 16
+            val r = b.x1
+            val xs = FloatArray(2 * n)
+            val ds = FloatArray(2 * n)
+            val hs = FloatArray(2 * n)
+            for (i in 0 until n) {
+                val a = 2 * PI * i / n
+                for (j in 0..1) {
+                    xs[j * n + i] = b.x0 + r * cos(a).toFloat()
+                    ds[j * n + i] = b.d0 + r * sin(a).toFloat()
+                    hs[j * n + i] = if (j == 0) b.h0 else b.h1
+                }
+            }
+            val hull = hull(FloatArray(2 * n) { sx(xs[it], ds[it]) }, FloatArray(2 * n) { sy3(ds[it], hs[it]) })
+            poly3(FloatArray(hull.size) { xs[hull[it]] }, FloatArray(hull.size) { ds[hull[it]] }, FloatArray(hull.size) { hs[hull[it]] }, b.side)
+            poly3(xs.copyOfRange(n, 2 * n), ds.copyOfRange(n, 2 * n), hs.copyOfRange(n, 2 * n), b.top)
+            if (b.mark >= 0f) {
+                // Crescent on the −x side of the top: the minus marking of an electrolytic.
+                val idx = (0 until n).filter { cos(2 * PI * it / n) < -0.1 }
+                poly3(FloatArray(idx.size) { xs[n + idx[it]] }, FloatArray(idx.size) { ds[n + idx[it]] }, FloatArray(idx.size) { b.h1 }, b.mark)
+            }
+        }
+
+        /** Convex hull (monotone chain) of screen points; returns indices in order. */
+        private fun hull(px: FloatArray, py: FloatArray): IntArray {
+            val order = px.indices.sortedWith(compareBy<Int> { px[it] }.thenBy { py[it] })
+            fun cross(o: Int, a: Int, b: Int) = (px[a] - px[o]) * (py[b] - py[o]) - (py[a] - py[o]) * (px[b] - px[o])
+            val h = ArrayList<Int>()
+            for (i in order) {
+                while (h.size >= 2 && cross(h[h.size - 2], h[h.size - 1], i) <= 0f) h.removeAt(h.size - 1)
+                h += i
+            }
+            val lower = h.size + 1
+            for (i in order.reversed()) {
+                while (h.size >= lower && cross(h[h.size - 2], h[h.size - 1], i) <= 0f) h.removeAt(h.size - 1)
+                h += i
+            }
+            h.removeAt(h.size - 1)
+            return h.toIntArray()
         }
 
         fun fan(base: Int, n: Int) {
@@ -760,6 +1006,9 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         const val Z_FAR = 1f / DepthModel.BOARD_FAR // 10
         private const val Z_DETAIL = 4f
         private const val MAX_COMPONENT_Z = 2.4f
+
+        /** Beyond this distance no footprint is populated: bodies would be too small to read. */
+        private const val POP_Z_MAX = 2.5f
         private const val NEAR_S = 0.33f
         private const val MIN_PX = 1f
         private const val MIN_RUN = 3
@@ -776,4 +1025,10 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
 }
 
 /** Generated PCB: vertices and indices for one mesh, plus the pad positions (x) per vegetation layer. */
-class PcbGeometry(val vertices: FloatArray, val indices: ShortArray, val layerPads: Array<FloatArray>)
+class PcbGeometry(
+    val vertices: FloatArray,
+    val indices: ShortArray,
+    val layerPads: Array<FloatArray>,
+    /** Indices from here on are component bodies in front of plant layer 2; phase 4 draws them after that layer. */
+    val frontIndexStart: Int = indices.size,
+)

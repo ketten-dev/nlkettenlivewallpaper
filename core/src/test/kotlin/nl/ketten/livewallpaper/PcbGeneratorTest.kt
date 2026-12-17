@@ -32,7 +32,7 @@ class PcbGeneratorTest {
             val s = g.vertices[i + 2]
             // Square caps may reach a hair in front of the bottom edge.
             assertTrue(s in DepthModel.BOARD_FAR - 1e-3f..1.05f, "depth $s")
-            assertEquals(0f, g.vertices[i + 1]) // anchors lie in the board plane
+            assertTrue(g.vertices[i + 1] >= 0f) // anchors lie on the board or above it (component bodies)
         }
     }
 
@@ -48,7 +48,7 @@ class PcbGeneratorTest {
     @Test fun everythingElseHasExactTints() {
         // Copper, silkscreen and drill holes are exact tints k/5, so they are never dithered (SDD §4.2).
         val g = PcbGenerator().generate(540, 1200)
-        val allowed = (0..3).map { Palette.tint(it) }.toSet()
+        val allowed = (0..4).map { Palette.tint(it) }.toSet()
         for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) assertTrue(g.vertices[i + 5] in allowed)
     }
 
@@ -57,6 +57,21 @@ class PcbGeneratorTest {
         var holeVertices = 0
         for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) if (g.vertices[i + 5] == 0f) holeVertices++
         assertTrue(holeVertices >= 12 * 20, "only ${holeVertices / 12} drill holes")
+    }
+
+    @Test fun componentsWithReliefUpFront() {
+        val g = PcbGenerator().generate(540, 1200)
+        var raised = 0
+        var tall = 0f
+        for (i in g.vertices.indices step f) if (g.vertices[i + 1] > 0f) {
+            raised++
+            tall = maxOf(tall, g.vertices[i + 1])
+        }
+        assertTrue(raised > 500, "only $raised raised vertices")
+        assertTrue(tall in 10f..25f, "tallest part $tall")
+        // The eye-catchers stand in front of plant layer 2, so there is a front part to draw after that layer.
+        assertTrue(g.frontIndexStart in 1 until g.indices.size)
+        assertEquals(0, g.frontIndexStart % 3)
     }
 
     @Test fun padsForEveryLayer() {

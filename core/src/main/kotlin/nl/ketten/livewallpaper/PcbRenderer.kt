@@ -17,6 +17,8 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
     ).also { if (!it.isCompiled) throw GdxRuntimeException("pcb shader: " + it.log) }
     private val projection = Matrix4()
     private var mesh: Mesh? = null
+    private var frontStart = 0
+    private var indexCount = 0
     private var artW = 0
     private var artH = 0
 
@@ -42,18 +44,26 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
             setIndices(g.indices)
         }
         layerPads = g.layerPads
+        frontStart = g.frontIndexStart
+        indexCount = g.indices.size
         Gdx.app.log("KETTEN", "PCB ${w}x$h: ${g.vertices.size / PcbGenerator.FLOATS_PER_VERTEX} vertices")
     }
 
-    /** [deltaX], [deltaY]: Δ of the depth model in whole art pixels. */
-    fun draw(deltaX: Float, deltaY: Float) {
+    /** The board and the component bodies behind plant layer 2. [deltaX], [deltaY]: Δ in whole art pixels. */
+    fun drawBoard(deltaX: Float, deltaY: Float) = drawRange(deltaX, deltaY, 0, frontStart)
+
+    /** Component bodies in front of plant layer 2: drawn after that layer (phase 4), so plants do not cover them. */
+    fun drawFront(deltaX: Float, deltaY: Float) = drawRange(deltaX, deltaY, frontStart, indexCount - frontStart)
+
+    private fun drawRange(deltaX: Float, deltaY: Float, offset: Int, count: Int) {
         val m = mesh ?: return
+        if (count <= 0) return
         Gdx.gl.glDisable(GL20.GL_BLEND)
         shader.bind()
         shader.setUniformMatrix("u_projTrans", projection)
         shader.setUniformf("u_vp0", DepthModel.VP_X * artW, DepthModel.VP_Y * artH)
         shader.setUniformf("u_delta", deltaX, deltaY)
-        m.render(shader, GL20.GL_TRIANGLES)
+        m.render(shader, GL20.GL_TRIANGLES, offset, count)
     }
 
     override fun dispose() {
