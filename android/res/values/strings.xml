@@ -49,4 +49,11 @@
     <string name="gyro_unavailable">Gyro perspective: not available on this device</string>
     <string name="gyro_warning">Gyro perspective keeps the motion sensor active while your home screen is visible. That costs extra battery.</string>
     <string name="gyro_turn_on">Turn on</string>
+    <string name="biome">Landscape</string>
+    <string name="biome_low">Ferns and undergrowth</string>
+    <string name="biome_deciduous">Deciduous forest</string>
+    <string name="biome_pine">Pine forest</string>
+    <string name="biome_jungle">Jungle</string>
+    <string name="biome_micro">Microbiology</string>
+    <string name="sheet_hint">Drag up for settings, down to see your wallpaper</string>
 </resources>

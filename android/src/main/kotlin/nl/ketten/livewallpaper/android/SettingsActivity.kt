@@ -10,6 +10,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
@@ -22,6 +23,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -31,6 +33,7 @@ import android.widget.TextView
 import android.widget.Toast
 import nl.ketten.livewallpaper.AmberHangers
 import nl.ketten.livewallpaper.HudFormat
+import nl.ketten.livewallpaper.Biome
 import nl.ketten.livewallpaper.HudPosition
 import nl.ketten.livewallpaper.R
 import nl.ketten.livewallpaper.Season
@@ -42,8 +45,9 @@ import kotlin.math.roundToInt
 
 /**
  * Launcher activity and the wallpaper's settings (SDD §3.3, §3.5). Every change is written to SharedPreferences at
- * once; the wallpaper picks it up through its listener. Biome and weather follow in phases 7 and 9.
- * Built in code: a plain list of rows in the colours of the wallpaper, no support libraries.
+ * once; the wallpaper picks it up through its listener. Weather follows in phase 9.
+ * Built in code: a sheet ([SettingsSheet]) over the live wallpaper with a plain list of rows in the colours of the
+ * wallpaper, no support libraries.
  */
 class SettingsActivity : Activity() {
     private lateinit var list: LinearLayout
@@ -51,23 +55,77 @@ class SettingsActivity : Activity() {
     private lateinit var previewDateButton: Button
     private lateinit var backToLive: Button
 
+    private lateinit var sheet: SettingsSheet
+    private var wasActive = false
+
+    /**
+     * The window shows the wallpaper itself (theme KettenSettingsTheme, windowShowWallpaper): the settings are a sheet
+     * over the live scene (owner, 18-12-2026), so every change is visible at once without "Set as wallpaper".
+     */
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(24), dp(24), dp(32))
+            setPadding(dp(24), dp(4), dp(24), dp(32))
         }
-        setContentView(ScrollView(this).apply {
-            fitsSystemWindows = true
-            setBackgroundColor(Color.BLACK)
+        val scroll = ScrollView(this).apply {
             addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        })
+        }
+        sheet = SettingsSheet(this, sheetHeader(), scroll).apply {
+            background = GradientDrawable().apply {
+                setColor(SHEET)
+                val r = dp(22).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                setStroke(dp(1), DARK)
+            }
+            clipToOutline = true
+        }
+        val root = FrameLayout(this)
+        root.addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.BOTTOM))
+        setContentView(root)
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            root.post { sheet.setSpace(root.height - insets.systemWindowInsetTop - dp(8), insets.systemWindowInsetBottom) }
+            insets
+        }
+        root.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) v.requestApplyInsets()
+        }
         build(Settings.read(this))
+        // Showing KETTEN already: open on the scene with only the header; otherwise full, with the button to set it.
+        wasActive = wallpaperActive()
+        sheet.snapTo(if (wasActive) SettingsSheet.Stop.PEEK else SettingsSheet.Stop.FULL, animate = false)
     }
 
     override fun onResume() {
         super.onResume()
         updatePreviewRows(Settings.read(this))
+        // Just set as wallpaper in the picker: show it.
+        val active = wallpaperActive()
+        if (active && !wasActive) sheet.snapTo(SettingsSheet.Stop.PEEK)
+        wasActive = active
+    }
+
+    private fun wallpaperActive() = runCatching {
+        WallpaperManager.getInstance(this).wallpaperInfo?.packageName == packageName
+    }.getOrDefault(false)
+
+    /** Handle, name and hint: what shows when the sheet is down. */
+    private fun sheetHeader() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(24), dp(10), dp(24), dp(14))
+        addView(View(this@SettingsActivity).apply {
+            background = GradientDrawable().apply { setColor(DIM); cornerRadius = dp(3).toFloat() }
+        }, LinearLayout.LayoutParams(dp(44), dp(5)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(10) })
+        addView(text(getString(R.string.app_name), 26f, LIGHT).apply {
+            gravity = Gravity.CENTER
+            runCatching { typeface = Typeface.createFromAsset(assets, "fonts/VT323-Regular.ttf") }
+        })
+        addView(text(getString(R.string.sheet_hint), 13f, MID).apply { gravity = Gravity.CENTER })
     }
 
     private fun build(s: WallpaperSettings) {
@@ -76,12 +134,21 @@ class SettingsActivity : Activity() {
             setImageResource(R.mipmap.ic_launcher_foreground)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LinearLayout.LayoutParams(dp(112), dp(112)).apply { gravity = Gravity.CENTER_HORIZONTAL })
-        list.addView(text(getString(R.string.app_name), 22f, LIGHT).apply { gravity = Gravity.CENTER })
         list.addView(text(getString(R.string.settings_intro), 15f, MID).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, 0) })
         list.addView(button(getString(R.string.set_wallpaper)) { openWallpaperPicker() }, centered(dp(20)))
 
         // Scene
         header(R.string.section_scene)
+        choice(
+            R.string.biome, listOf(Biome.LOW_VEGETATION, Biome.DECIDUOUS_FOREST, Biome.PINE_FOREST, Biome.JUNGLE, Biome.MICRO_BIOLOGY), s.biome,
+            { getString(when (it) {
+                Biome.LOW_VEGETATION -> R.string.biome_low
+                Biome.DECIDUOUS_FOREST -> R.string.biome_deciduous
+                Biome.PINE_FOREST -> R.string.biome_pine
+                Biome.JUNGLE -> R.string.biome_jungle
+                Biome.MICRO_BIOLOGY -> R.string.biome_micro
+            }) }
+        ) { v -> Settings.edit(this) { putString(Settings.BIOME, v.name) } }
         switch(R.string.wind, s.windEnabled) { v -> Settings.edit(this) { putBoolean(Settings.WIND, v) } }
         switch(R.string.particles, s.particlesEnabled) { v -> Settings.edit(this) { putBoolean(Settings.PARTICLES, v) } }
         switch(R.string.leds, s.ledsEnabled) { v -> Settings.edit(this) { putBoolean(Settings.LEDS, v) } }
@@ -98,7 +165,8 @@ class SettingsActivity : Activity() {
         // Clock
         header(R.string.section_clock)
         choice(
-            R.string.hud_position, HudPosition.values().toList(), s.hudPosition,
+            // Top to bottom as on the screen (owner, 18-12-2026).
+            R.string.hud_position, listOf(HudPosition.HIGH, HudPosition.MIDDLE, HudPosition.LOW), s.hudPosition,
             { getString(when (it) { HudPosition.LOW -> R.string.position_low; HudPosition.MIDDLE -> R.string.position_middle; HudPosition.HIGH -> R.string.position_high }) }
         ) { v -> Settings.edit(this) { putString(Settings.HUD_POSITION, v.name) } }
         switch(R.string.hud_on_lockscreen, s.hudOnLockscreen) { v -> Settings.edit(this) { putBoolean(Settings.HUD_ON_LOCKSCREEN, v) } }
@@ -353,5 +421,8 @@ class SettingsActivity : Activity() {
         val MID = Color.parseColor("#589376")
         val DARK = Color.parseColor("#2B5843")
         val DIM = Color.parseColor("#3E6B55")
+
+        /** The sheet: nearly black, a little of the scene shines through. */
+        val SHEET = Color.parseColor("#EB000000")
     }
 }

@@ -4,4 +4,11 @@
         <item name="android:windowBackground">@color/background</item>
         <item name="android:colorAccent">#589376</item>
     </style>
+
+    <!-- Settings over the live wallpaper (owner, 18-12-2026): the window shows the wallpaper behind the sheet. -->
+    <style name="KettenSettingsTheme" parent="android:Theme.Material.Wallpaper.NoTitleBar">
+        <item name="android:colorAccent">#589376</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
 </resources>

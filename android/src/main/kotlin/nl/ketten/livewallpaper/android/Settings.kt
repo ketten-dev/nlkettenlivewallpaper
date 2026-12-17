@@ -15,6 +15,7 @@ object Settings {
     const val PARTICLES = "particles_enabled"
     const val LEDS = "leds_enabled"
     const val AMBER = "amber_hangers"
+    const val BIOME = "biome"
     const val HUD_POSITION = "hud_position"
     const val HUD_ON_LOCKSCREEN = "hud_on_lockscreen"
     const val GYRO = "gyro_enabled"
@@ -36,6 +37,7 @@ object Settings {
             particlesEnabled = p.getBoolean(PARTICLES, d.particlesEnabled),
             ledsEnabled = p.getBoolean(LEDS, d.ledsEnabled),
             amberHangers = enumOr(p.getString(AMBER, null), d.amberHangers),
+            biome = enumOr(p.getString(BIOME, null), d.biome),
             hudPosition = enumOr(p.getString(HUD_POSITION, null), d.hudPosition),
             hudOnLockscreen = p.getBoolean(HUD_ON_LOCKSCREEN, d.hudOnLockscreen),
             gyroEnabled = p.getBoolean(GYRO, d.gyroEnabled),

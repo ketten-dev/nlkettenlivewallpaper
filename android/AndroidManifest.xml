@@ -13,6 +13,7 @@
 
         <activity
             android:name=".android.SettingsActivity"
+            android:theme="@style/KettenSettingsTheme"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

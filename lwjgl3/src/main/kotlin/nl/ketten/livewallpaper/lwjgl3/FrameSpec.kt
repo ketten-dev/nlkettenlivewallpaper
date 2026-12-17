@@ -2,6 +2,7 @@ package nl.ketten.livewallpaper.lwjgl3
 
 import com.badlogic.gdx.utils.JsonReader
 import nl.ketten.livewallpaper.HudPosition
+import nl.ketten.livewallpaper.Biome
 import nl.ketten.livewallpaper.Season
 import java.io.File
 import java.time.LocalDateTime
@@ -40,6 +41,8 @@ data class FrameSpec(
     val coverageGroup: String? = null,
     /** null = from the date (SDD §6.4). */
     val season: Season? = null,
+    /** Landscape; default LOW_VEGETATION. */
+    val biome: Biome = Biome.LOW_VEGETATION,
     /** Wind on, and the animation time of the frame in seconds (SDD §6.3). */
     val wind: Boolean = true,
     val windTime: Float = 0f,
@@ -94,7 +97,8 @@ data class FrameSpec(
                 frames += FrameSpec("hud-locked-${w}x$h", w, h, 2, particles = false, wind = false, contact = "info@ketten.nl", preview = true, locked = true, hudTopOf = open)
                 // REQ-05 and REQ-02: vegetation grows with g; at g = 0 only the base, black above it.
                 for (g in listOf(0f, 0.5f, 1f)) {
-                    frames += FrameSpec("growth-g${(g * 100).toInt()}-${w}x$h", w, h, 2, growth = g, hudHidden = true, coverageGroup = "growth-${w}x$h")
+                    // Without particles: since the scene runs to the top edge they may drift above the plants.
+                    frames += FrameSpec("growth-g${(g * 100).toInt()}-${w}x$h", w, h, 2, growth = g, hudHidden = true, coverageGroup = "growth-${w}x$h", particles = false)
                 }
             }
             // REQ-06: at g = 1 without HUD the free zone stays black, for every HUD position, pixel size and at the
@@ -105,6 +109,22 @@ data class FrameSpec(
                     frames += FrameSpec("zone-${hud.name.lowercase()}-${w}x$h-x$i", w, h, 2, hud, growth = 1f, hudHidden = true,
                         horizonX = m[0], horizonY = m[1], swipe = m[2])
                 }
+            }
+            // Phase 7: the other biomes on every format: neutral (REQ-01, -25), tilted (REQ-11), growing (REQ-02, -05),
+            // the HUD shadow (REQ-06), and every season once (bare deciduous winter, snow on the pines).
+            for (b in Biome.values()) {
+                if (b == Biome.LOW_VEGETATION) continue
+                val tag = b.name.lowercase()
+                for ((w, h) in FORMATS) {
+                    val neutral = "biome-$tag-${w}x$h"
+                    frames += FrameSpec(neutral, w, h, 2, biome = b)
+                    frames += FrameSpec("biome-$tag-tilt-${w}x$h", w, h, 2, biome = b, horizonX = 1f, swipe = 1f, motionOf = neutral)
+                    for (g in listOf(0f, 0.5f, 1f)) {
+                        frames += FrameSpec("biome-$tag-g${(g * 100).toInt()}-${w}x$h", w, h, 2, biome = b, growth = g, hudHidden = true, coverageGroup = "biome-$tag-${w}x$h", particles = false)
+                    }
+                    frames += FrameSpec("biome-$tag-zone-${w}x$h", w, h, 2, HudPosition.HIGH, biome = b, growth = 1f, hudHidden = true)
+                }
+                for (season in Season.values()) frames += FrameSpec("biome-$tag-${season.name.lowercase()}", 1080, 2400, 2, biome = b, season = season)
             }
             return frames
         }
@@ -138,6 +158,7 @@ data class FrameSpec(
                     growth = if (child.has("growth")) child.getFloat("growth") else null,
                     hudHidden = child.getBoolean("hudHidden", false),
                     season = if (child.has("season")) Season.valueOf(child.getString("season").uppercase()) else null,
+                    biome = if (child.has("biome")) Biome.valueOf(child.getString("biome").uppercase()) else Biome.LOW_VEGETATION,
                     wind = child.getBoolean("wind", true),
                     windTime = child.getFloat("windTime", 0f),
                     particles = child.getBoolean("particles", true),

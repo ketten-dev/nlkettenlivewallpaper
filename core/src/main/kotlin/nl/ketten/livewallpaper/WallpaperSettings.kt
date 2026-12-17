@@ -10,13 +10,15 @@ const val WEBSITE_URL = "https://www.ketten.nl/?utm_source=wallpaper&utm_medium=
 /**
  * The user's settings (SDD §3.3) as the wallpaper uses them. The platform reads and writes them
  * (Android: SharedPreferences `ketten_wallpaper_prefs`); core only resolves them.
- * Biome and weather follow in phases 7 and 9.
+ * Weather follows in phase 9.
  */
 data class WallpaperSettings(
     val windEnabled: Boolean = true,
     val particlesEnabled: Boolean = true,
     val ledsEnabled: Boolean = true,
     val amberHangers: AmberHangers = AmberHangers.FEW,
+    /** Landscape (SDD §6.2). */
+    val biome: Biome = Biome.LOW_VEGETATION,
     val hudPosition: HudPosition = HudPosition.LOW,
     /** Gyro perspective (SDD §3.1, REQ-14): opt-in, the sensor runs only while on and visible. */
     val gyroEnabled: Boolean = false,

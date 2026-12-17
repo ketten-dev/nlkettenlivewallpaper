@@ -25,6 +25,7 @@ class RenderPipeline : Disposable {
     private val ledPoints = FloatArray(4)
     private var hudPosition = HudPosition.LOW
     private var amber = AmberHangers.FEW
+    private var biome = Biome.LOW_VEGETATION
     private var season = Season.WINTER
     private var topMargin = VegetationGenerator.TOP_MARGIN
     private var dayKey = 0
@@ -81,7 +82,7 @@ class RenderPipeline : Disposable {
 
     private fun resetParticles() {
         if (artWidth <= 0) return
-        particles.system.reset(season, timeMode, daylight, artWidth, artHeight, HudLayout.blockBounds(hudPosition, artWidth, artHeight), dayKey.toLong() * 31 + season.ordinal, topMargin)
+        particles.system.reset(season, biome, timeMode, daylight, artWidth, artHeight, HudLayout.blockBounds(hudPosition, artWidth, artHeight), dayKey.toLong() * 31 + season.ordinal, topMargin)
     }
 
     /** The HUD shadow in output pixels (x0 y0 x1 y1 per rectangle, row 0 = bottom), for render tests. */
@@ -102,8 +103,9 @@ class RenderPipeline : Disposable {
     /** Output size in pixels and art-pixel size. Rebuilds the FBO only when something changed. */
     fun configure(
         outW: Int, outH: Int, pixelSize: Int, hudPosition: HudPosition, amber: AmberHangers = AmberHangers.FEW,
-        topMargin: Float = VegetationGenerator.TOP_MARGIN,
+        topMargin: Float = VegetationGenerator.TOP_MARGIN, biome: Biome = Biome.LOW_VEGETATION,
     ) {
+        this.biome = biome
         hud.setPosition(hudPosition)
         this.hudPosition = hudPosition
         this.amber = amber
@@ -141,7 +143,7 @@ class RenderPipeline : Disposable {
 
     private fun requestVegetation() {
         if (artWidth <= 0 || dayKey == 0) return
-        veg.request(VegetationParams(artWidth, artHeight, hudPosition, dayKey, Biome.LOW_VEGETATION, pcb.layerPads.map { it.toList() }, ledWindows(), amber, traceEnds(), season, topMargin))
+        veg.request(VegetationParams(artWidth, artHeight, hudPosition, dayKey, biome, pcb.layerPads.map { it.toList() }, ledWindows(), amber, traceEnds(), season, topMargin))
     }
 
     /** Bus ends as x (front plane) and depth s, for the vegetation that grows towards them. */

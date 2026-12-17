@@ -48,4 +48,11 @@
     <string name="gyro_unavailable">Gyro-perspectief: niet beschikbaar op dit toestel</string>
     <string name="gyro_warning">Gyro-perspectief houdt de bewegingssensor actief zolang je startscherm zichtbaar is. Dat kost extra batterij.</string>
     <string name="gyro_turn_on">Aanzetten</string>
+    <string name="biome">Landschap</string>
+    <string name="biome_low">Varens en ondergroei</string>
+    <string name="biome_deciduous">Loofbos</string>
+    <string name="biome_pine">Dennenbos</string>
+    <string name="biome_jungle">Jungle</string>
+    <string name="biome_micro">Microbiologie</string>
+    <string name="sheet_hint">Sleep omhoog voor instellingen, omlaag om je achtergrond te zien</string>
 </resources>

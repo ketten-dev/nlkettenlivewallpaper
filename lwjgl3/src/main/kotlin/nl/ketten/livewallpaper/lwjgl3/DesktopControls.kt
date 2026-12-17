@@ -6,6 +6,7 @@ import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.PixmapIO
 import nl.ketten.livewallpaper.HudPosition
 import nl.ketten.livewallpaper.KettenWallpaperApp
+import nl.ketten.livewallpaper.Biome
 import nl.ketten.livewallpaper.Season
 import java.io.File
 import java.time.LocalDateTime
@@ -47,6 +48,11 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
                 val all = Season.values()
                 app.seasonOverride = app.seasonOverride?.let { if (it.ordinal + 1 < all.size) all[it.ordinal + 1] else null } ?: all[0]
                 log("season ${app.seasonOverride ?: "AUTO"}")
+            }
+            Input.Keys.B -> {
+                val all = Biome.values()
+                app.biome = all[(app.biome.ordinal + 1) % all.size]
+                log("biome ${app.biome}")
             }
             Input.Keys.I -> {
                 app.windEnabled = !app.windEnabled

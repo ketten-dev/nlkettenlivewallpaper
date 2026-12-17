@@ -11,9 +11,9 @@ import kotlin.test.assertTrue
 class VegetationGeneratorTest {
     private val f = VegetationGenerator.FLOATS_PER_VERTEX
 
-    private fun params(w: Int, h: Int, hud: HudPosition = HudPosition.LOW, day: Int = 20261217, season: Season = Season.SUMMER): VegetationParams {
+    private fun params(w: Int, h: Int, hud: HudPosition = HudPosition.LOW, day: Int = 20261217, season: Season = Season.SUMMER, biome: Biome = Biome.LOW_VEGETATION): VegetationParams {
         val pads = PcbGenerator().generate(w, h).layerPads.map { it.toList() }
-        return VegetationParams(w, h, hud, day, Biome.LOW_VEGETATION, pads, season = season)
+        return VegetationParams(w, h, hud, day, biome, pads, season = season)
     }
 
     private fun all(l: VegetationLayer): FloatArray {
@@ -25,8 +25,12 @@ class VegetationGeneratorTest {
 
     @Test
     fun req07Deterministic() {
-        val a = VegetationGenerator().generate(params(540, 1200))
-        val b = VegetationGenerator().generate(params(540, 1200))
+        for (biome in Biome.values()) req07Deterministic(biome)
+    }
+
+    private fun req07Deterministic(biome: Biome) {
+        val a = VegetationGenerator().generate(params(540, 1200, biome = biome))
+        val b = VegetationGenerator().generate(params(540, 1200, biome = biome))
         for (i in DepthModel.LAYER_DEPTHS.indices) {
             assertContentEquals(all(a.layers[i]), all(b.layers[i]))
             assertEquals(a.layers[i].chunks.size, b.layers[i].chunks.size)
@@ -36,8 +40,12 @@ class VegetationGeneratorTest {
 
     @Test
     fun req07SameBaseOtherDay() {
-        val a = VegetationGenerator().generate(params(540, 1200, day = 20261217))
-        val b = VegetationGenerator().generate(params(540, 1200, day = 20261218))
+        for (biome in Biome.values()) req07SameBaseOtherDay(biome)
+    }
+
+    private fun req07SameBaseOtherDay(biome: Biome) {
+        val a = VegetationGenerator().generate(params(540, 1200, day = 20261217, biome = biome))
+        val b = VegetationGenerator().generate(params(540, 1200, day = 20261218, biome = biome))
         var differs = false
         for (i in DepthModel.LAYER_DEPTHS.indices) {
             val la = a.layers[i]
@@ -56,32 +64,19 @@ class VegetationGeneratorTest {
         assertTrue(differs, "a new day must grow differently")
     }
 
+    /** The scene runs to the top edge (owner, 18-12-2026): fully grown, some layer reaches the top 6 % of the screen. */
     @Test
-    fun req06TopMarginStaysFree() {
-        for ((w, h) in listOf(540 to 1200, 1080 to 2400, 906 to 1088, 400 to 640)) for (hud in HudPosition.values()) {
-            val g = VegetationGenerator().generate(params(w, h, hud))
-            for (li in DepthModel.LAYER_DEPTHS.indices) {
-                val s = DepthModel.LAYER_DEPTHS[li]
-                // Largest displacement of this layer, rounded up, plus the 2 art px of SDD §5.3.
-                val my = ceil((1f - s) * VegetationGenerator.MAX_DY * h) + 1f + VegetationGenerator.ZONE_MARGIN
-                val top = h * (1f - VegetationGenerator.TOP_MARGIN) - my
-                val v = all(g.layers[li])
-                var i = 0
-                while (i < v.size) {
-                    val x = v[i + 2] + v[i + 4] * v[i + 10]
-                    val y = v[i + 3] + v[i + 5] * v[i + 10]
-                    // Plants may grow through the HUD block (owner, 17-12-2026); the shader darkens them behind the
-                    // text (HUD shadow, checked in the render tests). The top margin stays free.
-                    assertTrue(y <= top + 1f, "${w}x$h $hud layer $li: vertex ($x, $y) in the status bar zone (top $top)")
-                    i += f
-                }
-            }
+    fun sceneReachesTheTop() {
+        for (biome in Biome.values()) for ((w, h) in listOf(540 to 1200, 906 to 1088)) {
+            val g = VegetationGenerator().generate(params(w, h, HudPosition.LOW).copy(biome = biome))
+            val top = g.layers.maxOf { it.visibleTop(1.01f) }
+            assertTrue(top >= 0.94f * h, "$biome ${w}x$h: the plants stop at $top of $h")
         }
     }
 
     @Test
     fun meshContract() {
-        for (season in Season.values()) meshContract(season)
+        for (biome in Biome.values()) for (season in Season.values()) meshContract(season, biome)
     }
 
     /** SDD §6.4: winter is barer than summer, autumn in between; every season keeps the contract. */
@@ -104,8 +99,8 @@ class VegetationGeneratorTest {
         assertTrue(winter < autumn && autumn < summer, "leaf density summer $summer, autumn $autumn, winter $winter")
     }
 
-    private fun meshContract(season: Season) {
-        val p = params(540, 1200, season = season)
+    private fun meshContract(season: Season, biome: Biome) {
+        val p = params(540, 1200, season = season, biome = biome)
         val g = VegetationGenerator().generate(p)
         val ranges = arrayOf(0.1f..0.19f, 0.15f..0.35f, 0.2f..0.45f, 0.35f..0.95f, 0.45f..1f)
         for (li in DepthModel.LAYER_DEPTHS.indices) {
@@ -174,7 +169,19 @@ class VegetationGeneratorTest {
         for (li in DepthModel.LAYER_DEPTHS.indices) {
             val base = g.layers[li].visibleTop(GrowthClock.LAYER_BASE[li])
             val full = g.layers[li].visibleTop(1f)
-            assertTrue(full > base, "layer $li does not grow: base $base, full $full")
+            // Since the scene runs to the top edge (owner, 18-12-2026) the base of the deepest layers may already
+            // reach it: the day must then still add growth, not height.
+            assertTrue(full >= base, "layer $li shrinks: base $base, full $full")
+            val v = all(g.layers[li])
+            var atBase = 0
+            var atFull = 0
+            var i = 0
+            while (i < v.size) {
+                if (v[i + 6] < GrowthClock.LAYER_BASE[li]) atBase++
+                if (v[i + 6] < 1f) atFull++
+                i += f
+            }
+            assertTrue(atFull > atBase * 1.1f, "layer $li does not grow during the day: $atBase -> $atFull vertices")
         }
         // The near layers frame the screen up to the top margin, as in the original artwork.
         assertTrue(g.layers[DepthModel.NEAR].visibleTop(1f) > 0.8f * h, "near layer stays low: ${g.layers[DepthModel.NEAR].visibleTop(1f)}")

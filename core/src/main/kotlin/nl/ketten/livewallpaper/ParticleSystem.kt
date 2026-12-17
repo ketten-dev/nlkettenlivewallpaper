@@ -50,8 +50,9 @@ class ParticleSystem(val capacity: Int = 48) {
     val active get() = kind != ParticleKind.NONE && count > 0
 
     /** The particles of [season] at [mode] for an art size; [hudBlock] from HudLayout. Warms up, so they are spread. */
-    fun reset(season: Season, mode: TimeMode, daylight: Float, artW: Int, artH: Int, hudBlock: IntArray, seed: Long, topMargin: Float = VegetationGenerator.TOP_MARGIN) {
-        kind = when (season) {
+    fun reset(season: Season, biome: Biome, mode: TimeMode, daylight: Float, artW: Int, artH: Int, hudBlock: IntArray, seed: Long, topMargin: Float = VegetationGenerator.TOP_MARGIN) {
+        // Microbiology: rising spores all year round (SDD §6.2).
+        kind = if (biome == Biome.MICRO_BIOLOGY) ParticleKind.SPORES else when (season) {
             Season.SPRING -> ParticleKind.SPORES
             Season.SUMMER -> if (mode == TimeMode.DAY) ParticleKind.NONE else ParticleKind.FIREFLIES
             Season.AUTUMN -> ParticleKind.LEAVES

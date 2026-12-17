@@ -41,6 +41,7 @@ class FrameExporter(
             app.growthOverride = spec.growth
             app.hudHidden = spec.hudHidden
             app.seasonOverride = spec.season
+            app.biome = spec.biome
             app.windEnabled = spec.wind
             app.particlesEnabled = spec.particles
             app.animationTimeOverride = spec.windTime.toDouble()

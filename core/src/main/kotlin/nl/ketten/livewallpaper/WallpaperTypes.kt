@@ -21,10 +21,10 @@ object Palette {
     fun tint(k: Int): Float = k * 0.2f
 }
 
-/** Biomes (SDD §3.2, §6.2). Phase 4 builds LOW_VEGETATION; the others follow in phase 7. */
 /** How many hanging amber charms the vines carry (setting `amber_hangers`): the chance per eligible twig. */
 enum class AmberHangers(val chance: Float) { OFF(0f), FEW(0.05f), MANY(0.18f) }
 
+/** Biomes (SDD §3.2, §6.2): parameter sets of the same vegetation generator. */
 enum class Biome { JUNGLE, DECIDUOUS_FOREST, PINE_FOREST, LOW_VEGETATION, MICRO_BIOLOGY }
 
 enum class Season { SPRING, SUMMER, AUTUMN, WINTER }

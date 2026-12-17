@@ -32,7 +32,7 @@ data class VegetationParams(
     val traceEnds: List<Float> = emptyList(),
     /** Season of the day (SDD §6.4): leaf density, buds, autumn colour, winter frost. */
     val season: Season = Season.SUMMER,
-    /** Free zone at the top as a fraction of the height: 48 dp or the display cutout (SDD §5.3). */
+    /** Free band at the top as a fraction of the height; 0 = the scene runs to the top edge (SDD §5.3). */
     val topMargin: Float = VegetationGenerator.TOP_MARGIN,
 )
 
@@ -98,8 +98,30 @@ class VegetationGenerator(private val seed: Long = SEED) {
         val branch: Float, val leafChance: Float,
     )
 
+    /** The shape language of a biome (SDD §6.2). */
+    private enum class Form { FERNS, CROWNS, CONIFERS, LIANAS, MYCELIUM }
+
+    /**
+     * A biome as parameters of the same generator: [attractors] scales the vines' growth targets, [tropism] their
+     * upward pull, [leafScale] the leaves, [alongLeaves] the chance of a leaf along a stem (not only at its tip),
+     * [fern] the chance of a fern frond instead of a leaf. [evergreen]: no bare twigs in autumn and winter;
+     * [deciduous]: bare in winter.
+     */
+    private class Profile(
+        val form: Form, val attractors: Float, val tropism: Float, val leafScale: Float, val alongLeaves: Float,
+        val fern: Float, val evergreen: Boolean, val deciduous: Boolean,
+    )
+
     companion object {
         const val FLOATS_PER_VERTEX = 23
+
+        private fun profile(b: Biome) = when (b) {
+            Biome.LOW_VEGETATION -> Profile(Form.FERNS, 1f, 0.18f, 1f, 0f, 0.08f, evergreen = false, deciduous = false)
+            Biome.DECIDUOUS_FOREST -> Profile(Form.CROWNS, 1.1f, 0.12f, 1f, 0.12f, 0f, evergreen = false, deciduous = true)
+            Biome.PINE_FOREST -> Profile(Form.CONIFERS, 0.35f, 0.25f, 1f, 0f, 0f, evergreen = true, deciduous = false)
+            Biome.JUNGLE -> Profile(Form.LIANAS, 1.6f, 0.1f, 1.55f, 0.3f, 0.22f, evergreen = true, deciduous = false)
+            Biome.MICRO_BIOLOGY -> Profile(Form.MYCELIUM, 1.3f, 0.04f, 1f, 0f, 0f, evergreen = true, deciduous = false)
+        }
         const val SEED = 0x4B455454454EL
 
         /** Largest |Δx| and |Δy| of the depth model as fractions of the art size (SDD §5.2). */
@@ -111,10 +133,13 @@ class VegetationGenerator(private val seed: Long = SEED) {
         const val WIND_BASE = 2f
         val WIND_FACTOR = floatArrayOf(0.4f, 0.5f, 0.6f, 1.1f, 1.6f)
 
-        /** Status bar: at least 48 dp; 0.055h is 48 dp on common phones. The cutout follows via PlatformBridge. */
-        const val TOP_MARGIN = 0.055f
+        /**
+         * Free band at the top as a fraction of the height. 0 since the owner's decision of 18-12-2026: the scene runs
+         * to the top edge of the screen, behind the status bar and the camera (it was 48 dp / the cutout before).
+         */
+        const val TOP_MARGIN = 0f
 
-        private const val MAX_NODES = 3500
+        private const val MAX_NODES = 5000
 
         /** Base radius of the near layer's hero trunks, in art px at k = 1. */
         private const val HERO_R = 9f
@@ -124,6 +149,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
         /** Amber accents: negative intensities (see shaders/veg.frag), amber ramp 1/3, 2/3. */
         private const val AMBER_MID = -0.67f
         private const val AMBER_LIGHT = -1f
+
+        /** Pine: the boughs above this fraction of the trunk grow during the day, the rest is the base. */
+        private const val CROWN_FROM = 0.6f
 
         /** A fully grown vine may get this much thicker than the base style's maxR. */
         private const val FULL_R = 2f
@@ -166,6 +194,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
         val vpy = DepthModel.VP_Y * h
         val groundY = vpy * (1f - s)
         val st = STYLES[li]
+        val bio = profile(p.biome)
         val base = GrowthClock.LAYER_BASE[li]
         val out = Mesh()
 
@@ -174,7 +203,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
         val windReserve = ceil(WIND_BASE * WIND_FACTOR[li])
         val mx = ceil((1f - s) * (MAX_DX * w + 1f)) + windReserve + ZONE_MARGIN
         val my = ceil((1f - s) * (MAX_DY * h + 1f)) + windReserve + ZONE_MARGIN
-        val top = h * (1f - p.topMargin) - my
+        // Without a top margin the plants grow past the top edge by the largest displacement, so tilting never
+        // shows a bare strip there.
+        val top = if (p.topMargin <= 0f) h + my else h * (1f - p.topMargin) - my
 
         /** Plant feet: pads of this layer on the screen. */
         val feet: FloatArray = p.layerPads[li].map { vpx + (it - vpx) * s }.sorted().toFloatArray()
@@ -218,14 +249,15 @@ class VegetationGenerator(private val seed: Long = SEED) {
             when (li) {
                 // The forest floor in the depth: rows of dark bushes, more and taller towards the front, so the eye
                 // finds shapes in the dark without the background taking over.
-                0 -> undergrowth(baseRnd, 22f, 45f, 0.06f)
-                1 -> undergrowth(baseRnd, 30f, 60f, 0.07f)
+                0 -> ground(baseRnd, 22f, 45f, 0.06f)
+                1 -> ground(baseRnd, 30f, 60f, 0.07f)
                 2 -> {
-                    undergrowth(baseRnd, 36f, 72f, 0.08f)
-                    groundCover(baseRnd, 70, 0.4f)
+                    ground(baseRnd, 36f, 72f, 0.08f)
+                    if (bio.form != Form.MYCELIUM) groundCover(baseRnd, 70, 0.4f)
                     for (i in 0 until p.traceEnds.size / 2) traceFeed(baseRnd, p.traceEnds[2 * i], p.traceEnds[2 * i + 1])
                 }
             }
+            if (bio.form == Form.MYCELIUM) mushrooms(baseRnd, day = false)
             vines.roots(baseRnd)
             vines.growBase()
             // The day's growth (day seed) is computed now, so the base stems know how thick they will get; the base
@@ -233,7 +265,16 @@ class VegetationGenerator(private val seed: Long = SEED) {
             vines.growDay(dayRnd)
             vines.emit(day = false)
             vines.circuitVeins()
+            if (bio.form == Form.LIANAS) vines.lianas(baseRnd, day = false)
             val baseVertices = out.total
+
+            // The part of the biome's own shapes that grows during the day.
+            when (bio.form) {
+                Form.CONIFERS -> vines.coniferCrowns()
+                Form.LIANAS -> vines.lianas(dayRnd, day = true)
+                Form.MYCELIUM -> mushrooms(dayRnd, day = true)
+                else -> {}
+            }
 
             when (li) {
                 // Distant fireflies: a few dim points between the far trees.
@@ -244,7 +285,6 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 4 -> sparkles(dayRnd, 14, base, 0.95f)
             }
             vines.emit(day = true)
-                val sb = StringBuilder("w=${p.artW} h=${p.artH}\n")
             return VegetationLayer(out.finish(), baseVertices)
         }
 
@@ -279,7 +319,14 @@ class VegetationGenerator(private val seed: Long = SEED) {
 
             /** Feet of the vines: towards the sides for the near layers, spread for the far one. */
             init {
-                val targets = when (li) {
+                val targets = if (bio.form == Form.CROWNS) when (li) {
+                    // Fewer trees with broad crowns.
+                    0 -> floatArrayOf(0.08f, 0.36f, 0.64f, 0.92f)
+                    1 -> floatArrayOf(0.05f, 0.27f, 0.73f, 0.95f)
+                    2 -> floatArrayOf(0.04f, 0.2f, 0.8f, 0.96f)
+                    3 -> floatArrayOf(0.06f, 0.94f)
+                    else -> DepthModel.HERO_FEET
+                } else when (li) {
                     0 -> floatArrayOf(0.04f, 0.18f, 0.32f, 0.44f, 0.56f, 0.68f, 0.82f, 0.96f)
                     1 -> floatArrayOf(0.03f, 0.12f, 0.22f, 0.32f, 0.68f, 0.78f, 0.88f, 0.97f)
                     2 -> floatArrayOf(0.03f, 0.1f, 0.18f, 0.28f, 0.72f, 0.82f, 0.9f, 0.97f)
@@ -291,8 +338,14 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 for (u in targets) {
                     val fx = nearestFoot(u * w)
                     if (!used.add(fx)) continue
-                    val root = add(fx, groundY, -1, 0, isDay = false, isTrunk = true)
-                    heroTrunk(root)
+                    // Mycelium has no trunks: its threads start at the pads and only follow the attractors.
+                    val root = add(fx, groundY, -1, 0, isDay = false, isTrunk = bio.form != Form.MYCELIUM)
+                    when (bio.form) {
+                        Form.CONIFERS -> coniferTrunk(root)
+                        Form.CROWNS -> crownTrunk(root)
+                        Form.MYCELIUM -> {}
+                        else -> heroTrunk(root)
+                    }
                 }
             }
 
@@ -344,6 +397,171 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     branch(path[i], PI.toFloat() / 2f + alt * baseRnd.range(0.6f, 1.15f), len, 0)
                     alt = -alt
                     i += max(2, (baseRnd.range(0.03f, 0.06f) * h / step).toInt())
+                }
+            }
+
+            /** Pine (SDD §6.2): a straight trunk to near the top; the boughs follow in [coniferTiers]. */
+            fun coniferTrunk(root: Int) {
+                val near = li == DepthModel.NEAR
+                val back = li < DepthModel.MIDDLE
+                val x0 = nx[root]
+                val height = (top - groundY) * when {
+                    near -> 0.96f
+                    back -> baseRnd.range(0.4f, 0.95f)
+                    else -> baseRnd.range(0.62f, 0.85f)
+                }
+                val lean = baseRnd.range(-0.012f, 0.012f) * w
+                val r0 = if (near) HERO_R * k * 0.8f else max(st.maxR * (if (back) 1.3f else 1.1f) * k, 1f)
+                heroR[root] = r0
+                val n = (height / step).toInt()
+                var prev = root
+                val path = IntList()
+                for (i in 1..n) {
+                    val t = i.toFloat() / n
+                    val x = x0 + lean * t + sin(t * 9f + x0) * 0.5f * k
+                    val y = groundY + height * t
+                    val rr = r0 * (1f - 0.85f * t)
+                    if (!free(x, y, rr + 1f)) break
+                    prev = add(x, y, prev, 0, isDay = false, isTrunk = true)
+                    heroR[prev] = rr
+                    path.add(prev)
+                }
+                heroPaths += path
+                coniferTiers(path, day = false)
+            }
+
+            /** The crowns of all conifers of the layer that grow during the day (their upper boughs). */
+            fun coniferCrowns() {
+                for (path in heroPaths) coniferTiers(path, day = true)
+            }
+
+            /**
+             * Tiers of drooping boughs, longest at the bottom (a cone). The lower tiers belong to the permanent base;
+             * the crown above [CROWN_FROM] grows during the day. Both phases draw from the same seed, each only its own
+             * tiers, so the base stays the same every day (REQ-07).
+             */
+            fun coniferTiers(path: IntList, day: Boolean) {
+                if (path.size < 6) return
+                val rnd = Rng(seed * 19 + li * 131L + path[0] * 7L)
+                val near = li == DepthModel.NEAR
+                val front = li >= DepthModel.MIDDLE
+                val maxLen = (if (near) 0.2f else if (front) 0.13f else 0.08f) * w * rnd.range(0.85f, 1.15f)
+                val start = if (front) 0.2f else rnd.range(0.06f, 0.16f)
+                var rel = start
+                while (rel < 0.985f) {
+                    val node = path[(rel * path.size).toInt().coerceIn(0, path.size - 1)]
+                    val cone = ((1f - rel) / (1f - start)).pow(0.85f)
+                    val len = maxLen * (0.22f + 0.78f * cone)
+                    val inCrown = rel >= CROWN_FROM
+                    val ta = if (inCrown) base + (1f - base) * ((rel - CROWN_FROM) / (1f - CROWN_FROM)) * 0.9f else 0f
+                    val tb = if (inCrown) min(1f, ta + 0.04f) else 0f
+                    val l1 = len * rnd.range(0.8f, 1.05f)
+                    val l2 = len * rnd.range(0.8f, 1.05f)
+                    // Lower boughs hang more than the young ones at the top.
+                    val d1 = rnd.range(0.35f, 0.6f) * (1.2f - 0.5f * rel)
+                    val d2 = rnd.range(0.35f, 0.6f) * (1.2f - 0.5f * rel)
+                    if (inCrown == day) {
+                        bough(nx[node], ny[node], -1f, l1, d1, ta, tb)
+                        bough(nx[node], ny[node], 1f, l2, d2, ta, tb)
+                    }
+                    rel += (0.032f + 0.03f * rnd.float()) * (if (front) 1f else 1.25f)
+                }
+            }
+
+            /**
+             * Deciduous tree (SDD §6.2): a sturdy trunk to about half the height, then two to four limbs fanning out
+             * into a broad crown, leaning towards the middle so the crowns of the front trees arch over the screen.
+             */
+            fun crownTrunk(root: Int) {
+                val near = li == DepthModel.NEAR
+                val back = li < DepthModel.MIDDLE
+                val sd = if (nx[root] < vpx) -1f else 1f
+                val x0 = nx[root]
+                val trunkH = (top - groundY) * when {
+                    near -> 0.42f
+                    back -> baseRnd.range(0.3f, 0.5f)
+                    else -> baseRnd.range(0.38f, 0.5f)
+                }
+                val r0 = if (near) HERO_R * k * 1.05f else max(st.maxR * (if (back) 1.7f else 1.3f) * k, 1f)
+                heroR[root] = r0
+                val n = (trunkH / step).toInt()
+                val bow = baseRnd.range(0.01f, 0.025f) * w
+                var prev = root
+                val path = IntList()
+                for (i in 1..n) {
+                    val t = i.toFloat() / n
+                    val x = x0 + sd * bow * sin(PI.toFloat() * t)
+                    val y = groundY + trunkH * t
+                    val rr = r0 * (1f - 0.3f * t)
+                    if (!free(x, y, rr + 1f)) break
+                    prev = add(x, y, prev, 0, isDay = false, isTrunk = true)
+                    heroR[prev] = rr
+                    path.add(prev)
+                }
+                heroPaths += path
+                val fork = prev
+                val rTop = heroR[fork] ?: (0.7f * r0)
+                val limbs = if (near) 3 else baseRnd.int(2, 4)
+                val room = top - ny[fork]
+                for (j in 0 until limbs) {
+                    val f = if (limbs == 1) 0f else j.toFloat() / (limbs - 1) - 0.5f
+                    // Towards the middle of the screen: for a tree on the right that is to the left (+).
+                    val a = PI.toFloat() / 2f + f * 1.5f + sd * 0.35f + baseRnd.range(-0.12f, 0.12f)
+                    val len = (room * baseRnd.range(0.6f, 0.85f) / max(0.45f, sin(a))).coerceAtMost(0.55f * h)
+                    limb(fork, a, len, rTop * 0.72f, 0)
+                }
+            }
+
+            /** A limb of a crown: bends up slowly, forks once or twice, carries twigs where the leaves will sit. */
+            fun limb(from: Int, a0: Float, len: Float, r0: Float, level: Int) {
+                val n = max(3, (len / step).toInt())
+                var a = a0
+                var x = nx[from]
+                var y = ny[from]
+                var prev = from
+                val forkAt = (n * baseRnd.range(0.4f, 0.6f)).toInt()
+                for (j in 1..n) {
+                    a += (PI.toFloat() / 2f - a) * 0.012f + baseRnd.range(-0.05f, 0.05f)
+                    x += cos(a) * step
+                    y += sin(a) * step
+                    if (!free(x, y, r0 + 1f)) return
+                    prev = add(x, y, prev, 0, isDay = false, isTrunk = level == 0)
+                    heroR[prev] = max(0.6f, r0 * (1f - 0.6f * j / n))
+                    if (level < 2 && j == forkAt) {
+                        limb(prev, a + (if (baseRnd.chance(0.5f)) 1f else -1f) * baseRnd.range(0.45f, 0.8f), len * baseRnd.range(0.45f, 0.6f), r0 * 0.6f, level + 1)
+                    } else if (level >= 1 && j % max(2, n / 3) == 0 && baseRnd.chance(0.6f)) {
+                        branch(prev, a + (if (baseRnd.chance(0.5f)) 0.8f else -0.8f), len * 0.3f, 1)
+                    }
+                }
+            }
+
+            /**
+             * Jungle lianas (SDD §6.2): ropes that sag between the trunks high up and between a trunk and the screen
+             * edge, with big leaves hanging from them; and vines that hang down from the top edge. The base has a few,
+             * the day adds more.
+             */
+            fun lianas(rnd: Rng, day: Boolean) {
+                if (li < 1) return
+                fun times(): Pair<Float, Float> {
+                    if (!day) return 0f to 0f
+                    val t = base + (1f - base) * rnd.range(0.05f, 0.85f)
+                    return t to min(1f, t + 0.1f)
+                }
+                val paths = heroPaths.filter { it.size > 8 }.sortedBy { nx[it[0]] }
+                val ropes = if (day) 2 else 1
+                for (q in 0 until paths.size - 1) repeat(ropes) {
+                    val pa = paths[q]
+                    val pb = paths[q + 1]
+                    val na = pa[(pa.size * rnd.range(0.55f, 0.95f)).toInt().coerceAtMost(pa.size - 1)]
+                    val nb = pb[(pb.size * rnd.range(0.55f, 0.95f)).toInt().coerceAtMost(pb.size - 1)]
+                    val (ta, tb) = times()
+                    rope(rnd, nx[na], ny[na], nx[nb], ny[nb], rnd.range(0.05f, 0.16f) * h, ta, tb)
+                }
+                // Hanging from the top edge.
+                val hangs = if (day) (if (li >= DepthModel.MIDDLE) 5 else 7) else 3
+                repeat(hangs) {
+                    val (ta, tb) = times()
+                    hanging(rnd, rnd.range(0.03f, 0.97f) * w, rnd.range(0.06f, 0.3f) * h * (if (li >= DepthModel.MIDDLE) 1f else 0.7f), ta, tb)
                 }
             }
 
@@ -425,6 +643,15 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val edgeD = min(u, 1f - u)
                 val edge = exp(-(edgeD / 0.13f).pow(2))
                 val topBand = exp(-((1f - vy) / 0.1f).pow(2))
+                when (bio.form) {
+                    // Broad crowns: the upper half, all across.
+                    Form.CROWNS -> return max(exp(-((vy - 0.78f) / 0.22f).pow(2)) * 0.9f, edge * 0.4f) + (if (li == 0) 0.3f else 0.03f)
+                    // Dense all over, the middle too.
+                    Form.LIANAS -> return max(edge, topBand) * 0.9f + (if (li == 0) 0.5f else if (li < DepthModel.MIDDLE) 0.2f else 0.07f)
+                    // A net that is densest near the ground and thins out upwards.
+                    Form.MYCELIUM -> return exp(-vy / 0.35f) * 0.8f + edge * 0.4f + (if (li < DepthModel.MIDDLE) 0.2f else 0.05f)
+                    else -> {}
+                }
                 return when (li) {
                     0 -> max(edge * 0.6f, topBand * 0.6f) + 0.45f
                     1 -> max(edge * 0.9f, topBand * 0.7f) + 0.12f
@@ -441,8 +668,10 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 while (a.size / 2 < n && tries < n * 60) {
                     tries++
                     val x = rnd.range(-0.02f, 1.02f) * w
-                    // The front layers keep the board clear: their growth starts a third of the way up.
-                    val y0 = groundY + (if (li >= DepthModel.MIDDLE) 0.33f * (top - groundY) else 6f * k)
+                    // The front layers keep the board clear: their growth starts a third of the way up. Mycelium
+                    // creeps over the ground, so it starts low.
+                    val lift = if (bio.form == Form.MYCELIUM) 0.04f else 0.33f
+                    val y0 = groundY + (if (li >= DepthModel.MIDDLE) lift * (top - groundY) else 6f * k)
                     val y = y0 + rnd.float() * (top - y0) * maxV
                     if (!free(x, y, 4f * k)) continue
                     if (rnd.float() > density(x, y)) continue
@@ -452,7 +681,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
 
             fun growBase() {
-                val a = attractors(baseRnd, st.baseAttractors, st.baseHeight)
+                val a = attractors(baseRnd, (st.baseAttractors * bio.attractors).toInt(), st.baseHeight)
                 baseIters = colonize(a, baseRnd, isDay = false, maxIter = 140)
                 smooth(isDay = false)
                 widths(isDay = false)
@@ -460,7 +689,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
 
             fun growDay(rnd: Rng) {
-                val a = attractors(rnd, st.dayAttractors, 1f)
+                val a = attractors(rnd, (st.dayAttractors * bio.attractors).toInt(), 1f)
                 dayIters = colonize(a, rnd, isDay = true, maxIter = 500)
                 smooth(isDay = true)
                 widths(isDay = true)
@@ -532,7 +761,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                         if (l < 1e-4f) continue
                         dx /= l; dy /= l
                         // A little upward tropism and a slow wander make vines instead of straight spokes.
-                        dy += 0.18f
+                        dy += bio.tropism
                         val wob = sin(nx.size * 0.37f + n * 0.11f) * 0.22f
                         dx += -dy * wob; dy += dx * wob
                         tryGrow(n, dx, dy, it, isDay, isTrunk = false)
@@ -712,6 +941,16 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     // Trunk look (dithered fill and a light band) from the width without the day, so the base stays the same.
                     val ref = if (day) rFull[n] else r[n]
                     val thick = ref >= 1.4f
+                    // Mycelium: thin threads that glow by themselves, thicker towards the base of the net.
+                    if (bio.form == Form.MYCELIUM) {
+                        out.emit = 1f
+                        out.rim = 1f
+                        val cap = (if (li >= DepthModel.MIDDLE) 1.2f else 0.8f) * k
+                        out.segment(nx[par], ny[par], nx[n], ny[n], min(max(0.5f, 0.4f * ra), cap), min(max(0.5f, 0.4f * rb), cap), t0[n], t1[n], st.stem * 0.8f, wind(ny[par]) * 0.3f, wind(ny[n]) * 0.3f, 1f, 1f, 0f, 0f, arc[par])
+                        out.emit = 0f
+                        out.rim = 0f
+                        continue
+                    }
                     // Front layers: drawn textures from the atlas (route 1 of the look). The hero trunks carry the
                     // trunk drawing, thick branches the thin trunk, twigs a dot chain at least one dot wide.
                     if (drawn) {
@@ -766,6 +1005,28 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     val tLeaf0 = t1[n]
                     val tLeaf1 = min(1f, t1[n] + LEAF_TIME)
                     val height = (ny[n] - groundY) / (top - groundY)
+                    if (bio.form == Form.MYCELIUM) {
+                        myceliumNode(rnd, n, kids[n], a, height)
+                        continue
+                    }
+                    // Jungle and deciduous: leaves along the stems too, not only at the tips.
+                    if (bio.alongLeaves > 0f && !trunk[n] && kids[n] > 0 && height > 0.08f && depth(n) > 3 && rnd.chance(bio.alongLeaves) && !bareFor(rnd)) {
+                        alt = -alt
+                        val la = mixAngle(a + alt * rnd.range(0.6f, 1.1f), -PI.toFloat() / 2f, 0.3f)
+                        if (drawn) {
+                            val len = bio.leafScale * k * (if (li == DepthModel.NEAR) rnd.range(30f, 44f) else rnd.range(22f, 32f))
+                            partAt(VegAtlas.LEAVES[rnd.int(0, VegAtlas.LEAVES.size)], nx[n], ny[n], la, len, rnd.chance(0.5f), tLeaf0, tLeaf1, autumnAmber(rnd))
+                        } else {
+                            val size = bio.leafScale * st.size * k * rnd.range(18f, 26f)
+                            leaf(nx[n], ny[n], la, size, size * rnd.range(0.32f, 0.42f), tLeaf0, tLeaf1, curve = alt * 0.15f, outline = li >= DepthModel.MIDDLE, veins = false)
+                        }
+                    }
+                    // Pine: needle tufts at the tips instead of leaves; snow on top in winter.
+                    if (bio.form == Form.CONIFERS && !trunk[n] && kids[n] == 0 && height > 0.04f) {
+                        needleTuft(nx[n], ny[n], a, st.size * k * rnd.range(9f, 15f), tLeaf0, tLeaf1)
+                        if (p.season == Season.WINTER && rnd.chance(0.4f)) frost(nx[n], ny[n], t1[n])
+                        continue
+                    }
                     // A few glowing points along the stems; the drawn trunks bring their own detail.
                     if (r[n] >= 1.1f && li >= DepthModel.MIDDLE && rnd.chance(if (drawn) 0.05f else 0.3f)) {
                         out.disc(nx[n], ny[n], if (drawn) 0.9f * k else max(1.1f, r[n] * 0.45f), t1[n], t1[n], if (rnd.chance(0.4f)) AMBER_LIGHT else st.highlight, wind(ny[n]))
@@ -784,22 +1045,27 @@ class VegetationGenerator(private val seed: Long = SEED) {
                             // High up the leaves hang down, as on the arch of the original artwork.
                             val droop = ((height - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.55f
                             la = mixAngle(la, -PI.toFloat() / 2f, droop)
-                            val big = if (li >= DepthModel.MIDDLE) 1.2f else 1f
+                            val big = (if (li >= DepthModel.MIDDLE) 1.2f else 1f) * bio.leafScale
                             val young = if (p.season == Season.SPRING) 0.85f else 1f
                             val size = young * big * st.size * k * rnd.range(22f, 32f) * (if (q == 0) 1f else 0.8f)
                             val seasonRoll = rnd.float()
-                            val bare = (p.season == Season.AUTUMN && seasonRoll < 0.3f) || (p.season == Season.WINTER && seasonRoll < 0.6f)
+                            val bare = when {
+                                bio.evergreen -> false
+                                // Deciduous forest: bare in winter, half bare in autumn (SDD §6.4).
+                                bio.deciduous -> p.season == Season.WINTER || (p.season == Season.AUTUMN && seasonRoll < 0.4f)
+                                else -> (p.season == Season.AUTUMN && seasonRoll < 0.3f) || (p.season == Season.WINTER && seasonRoll < 0.6f)
+                            }
                             if (bare) {
                                 if (p.season == Season.WINTER && q == 0) frost(nx[n], ny[n], t1[n])
                                 continue
                             }
-                            val autumnAmber = p.season == Season.AUTUMN && seasonRoll > 0.62f
+                            val autumnAmber = p.season == Season.AUTUMN && !bio.evergreen && seasonRoll > (if (bio.deciduous) 0.45f else 0.62f)
                             if (drawn) {
                                 // Drawn leaves, now and then a fern frond or a bud, as in the original artwork.
                                 val lr = rnd.float()
-                                val len = young * k * (if (li == DepthModel.NEAR) rnd.range(36f, 52f) else rnd.range(26f, 38f)) * (if (q == 0) 1f else 0.85f)
+                                val len = bio.leafScale * young * k * (if (li == DepthModel.NEAR) rnd.range(36f, 52f) else rnd.range(26f, 38f)) * (if (q == 0) 1f else 0.85f)
                                 when {
-                                    lr < 0.08f -> partAt(VegAtlas.FERN, nx[n], ny[n], la, len * 1.5f, rnd.chance(0.5f), tLeaf0, tLeaf1)
+                                    lr < bio.fern -> partAt(VegAtlas.FERN, nx[n], ny[n], la, len * 1.5f, rnd.chance(0.5f), tLeaf0, tLeaf1)
                                     lr < 0.16f && day -> partAt(VegAtlas.BUD, nx[n], ny[n], la, len * 0.75f, rnd.chance(0.5f), tLeaf0, tLeaf1)
                                     else -> partAt(VegAtlas.LEAVES[rnd.int(0, VegAtlas.LEAVES.size)], nx[n], ny[n], la, len, rnd.chance(0.5f), tLeaf0, tLeaf1, autumnAmber)
                                 }
@@ -819,6 +1085,48 @@ class VegetationGenerator(private val seed: Long = SEED) {
                         tendril(rnd, nx[n], ny[n], a + (if (rnd.chance(0.5f)) 1.1f else -1.1f), st.size * k * rnd.range(8f, 16f), t1[n], min(1f, t1[n] + 0.04f))
                     }
                     if (day && li >= DepthModel.MIDDLE && height > 0.55f && r[n] < 1.5f && rnd.chance(p.amber.chance)) pendant(rnd, nx[n], ny[n], t1[n])
+                }
+            }
+
+            /** A leaf along a stem is left out in the bare seasons, as the tip leaves are. */
+            fun bareFor(rnd: Rng): Boolean = when {
+                bio.evergreen -> false
+                bio.deciduous -> p.season == Season.WINTER || (p.season == Season.AUTUMN && rnd.chance(0.4f))
+                else -> p.season == Season.WINTER && rnd.chance(0.6f)
+            }
+
+            fun autumnAmber(rnd: Rng) = p.season == Season.AUTUMN && !bio.evergreen && rnd.chance(0.45f)
+
+            /**
+             * Mycelium (SDD §6.2): glowing knots where threads meet; at the tips a spore capsule on a thin stalk or
+             * a small mushroom, some of them amber.
+             */
+            fun myceliumNode(rnd: Rng, n: Int, kidCount: Int, a: Float, height: Float) {
+                val wt = wind(ny[n]) * 0.3f
+                if (kidCount >= 2 && rnd.chance(0.5f)) {
+                    out.disc(nx[n], ny[n], (if (li >= DepthModel.MIDDLE) 1.3f else 0.9f) * k, t1[n], t1[n], st.highlight * 0.85f, wt)
+                }
+                if (kidCount != 0 || depth(n) < 4) return
+                // On the base net (born at 0) the tips are there from the start too: no birth after the base.
+                fun after(d: Float) = if (t1[n] == 0f) 0f else min(1f, t1[n] + d)
+                val r0 = rnd.float()
+                when {
+                    r0 < 0.4f -> {
+                        // Spore capsule: a hair-thin stalk and a round head.
+                        val len = st.size * k * rnd.range(6f, 14f)
+                        val sa = mixAngle(a, PI.toFloat() / 2f, 0.7f)
+                        val ex = nx[n] + cos(sa) * len
+                        val ey = ny[n] + sin(sa) * len
+                        if (!free(ex, ey, 3f * k)) return
+                        out.emit = 1f
+                        out.segment(nx[n], ny[n], ex, ey, 0.5f, 0.5f, t1[n], after(0.03f), st.stem, wt, wt)
+                        out.emit = 0f
+                        out.disc(ex, ey, st.size * k * rnd.range(1.4f, 2.4f), after(0.03f), after(0.05f), if (rnd.chance(0.35f) && li >= DepthModel.MIDDLE) AMBER_MID else st.highlight, wt)
+                    }
+                    r0 < 0.62f && height < 0.6f -> {
+                        val ht = st.size * k * rnd.range(10f, 22f)
+                        mushroom(rnd, nx[n], ny[n], ht, ht * rnd.range(0.8f, 1.2f), t1[n], after(0.06f))
+                    }
                 }
             }
 
@@ -876,6 +1184,324 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 if (!free(x, y - cr, cr + 1f)) return
                 out.disc(x, y - cr, cr, tb, min(1f, tb + 0.03f), AMBER_MID, wind(y))
                 if (rnd.chance(0.4f)) sparkle(x, y - 4f * cr, 2.2f * cr, tb, min(1f, tb + 0.03f), AMBER_LIGHT)
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------ biome shapes
+
+        /** The forest floor of a back layer, in the biome's own shapes. */
+        fun ground(rnd: Rng, hMin: Float, hMax: Float, gap: Float) {
+            when (bio.form) {
+                Form.CONIFERS -> {
+                    var x = rnd.range(0f, gap) * w
+                    while (x < 1.04f * w) {
+                        youngPine(rnd, x, rnd.range(hMin, hMax) * k * 1.6f)
+                        x += rnd.range(0.4f, 0.9f) * gap * w
+                    }
+                }
+                Form.MYCELIUM -> {
+                    var x = rnd.range(0f, gap) * w
+                    while (x < 1.04f * w) {
+                        val ht = rnd.range(hMin, hMax) * k * 0.45f
+                        mushroom(rnd, x, groundY, ht, ht * rnd.range(0.9f, 1.5f), 0f, 0f)
+                        x += rnd.range(0.35f, 0.8f) * gap * w
+                    }
+                }
+                // Jungle: bigger, denser bushes.
+                Form.LIANAS -> undergrowth(rnd, hMin * 1.3f, hMax * 1.4f, gap * 0.75f)
+                else -> undergrowth(rnd, hMin, hMax, gap)
+            }
+        }
+
+        /**
+         * A pine bough from (x0, y0) to side [sd]: a drooping, lanceolate pad of needles whose tip turns up again,
+         * with needle strokes on the front layers and snow on top in winter.
+         */
+        fun bough(x0: Float, y0: Float, sd: Float, len: Float, droop: Float, ta: Float, tb: Float) {
+            if (len < 3f) return
+            val a = if (sd > 0f) -droop else PI.toFloat() + droop
+            val curve = sd * 0.3f
+            val hw = len * 0.13f
+            val front = li >= DepthModel.MIDDLE
+            // The wood of the bough, then two or three needle clumps hanging along it, smaller towards the tip.
+            out.rim = 0.5f
+            var bx = x0
+            var by = y0
+            for (j in 1..4) {
+                val ca = a + curve * j / 4f
+                val ex = bx + cos(ca) * len / 4f
+                val ey = by + sin(ca) * len / 4f
+                if (!free(ex, ey, 1f)) break
+                out.segment(bx, by, ex, ey, max(0.5f, (0.9f - 0.15f * j) * k * st.size), 0.5f, ta, tb, st.trunk, wind(by), wind(ey))
+                bx = ex
+                by = ey
+            }
+            out.rim = 0f
+            val clumps = if (len > 30f * k) 3 else 2
+            for (c in 0 until clumps) {
+                val u0 = 0.12f + 0.3f * c
+                val cl = len * (0.55f - 0.1f * c)
+                val ca = a + curve * u0
+                val cx0 = x0 + cos(a) * len * u0
+                val cy0 = y0 + sin(a) * len * u0 - hw * 0.3f
+                leaf(cx0, cy0, ca + sd * 0.1f, cl, hw * (1f - 0.15f * c), ta, tb, curve, outline = false, veins = false)
+            }
+            val m = (len / (3.2f * k)).toInt().coerceIn(3, 30)
+            var x = x0
+            var y = y0
+            for (j in 1..m) {
+                val u = j.toFloat() / m
+                val ca = a + curve * u
+                x += cos(ca) * len / m
+                y += sin(ca) * len / m
+                if (front && u < 0.95f) {
+                    // Needles: short strokes on both sides, sloping towards the tip; longer and hanging underneath.
+                    val nl = hw * (1.3f - 0.6f * u) * 1.4f
+                    for (side in floatArrayOf(-1f, 1f)) {
+                        val na = ca + side * (if (side * sd < 0f) 1.25f else 0.8f)
+                        val ex = x + cos(na) * nl
+                        val ey = y + sin(na) * nl
+                        if (free(ex, ey)) out.line(x0, y0, x, y, ex, ey, 0.5f, ta, tb, st.leafEdge * 0.9f, wind(y))
+                    }
+                }
+                if (p.season == Season.WINTER && j % 3 == 1 && u > 0.1f) frost(x, y + hw * 0.35f, ta)
+            }
+        }
+
+        /** A small conifer on the forest floor: a thin trunk and four to seven tiers of pads, dark like the floor. */
+        fun youngPine(rnd: Rng, x: Float, ht: Float) {
+            if (!free(x, groundY + ht)) return
+            out.rim = 0.5f
+            out.segment(x, groundY, x, groundY + ht, max(0.5f, 0.05f * ht), 0.5f, 0f, 0f, st.trunk, 0f, wind(groundY + ht))
+            out.rim = 0f
+            val tiers = rnd.int(4, 8)
+            for (i in 0 until tiers) {
+                val rel = 0.15f + 0.85f * i / tiers
+                val len = ht * 0.42f * (1f - rel).pow(0.8f) + 1.5f * k
+                val y = groundY + ht * rel
+                for (sd in floatArrayOf(-1f, 1f)) {
+                    val a = if (sd > 0f) -0.35f else PI.toFloat() + 0.35f
+                    leaf(x, y, a, len, len * 0.24f, 0f, 0f, sd * 0.4f, outline = true, veins = false)
+                }
+            }
+        }
+
+        /** Pine tips: a small fan of needles. */
+        fun needleTuft(x: Float, y: Float, a: Float, len: Float, ta: Float, tb: Float) {
+            for (i in -3..3) {
+                val na = a + i * 0.22f
+                val ex = x + cos(na) * len * (1f - 0.08f * abs(i))
+                val ey = y + sin(na) * len * (1f - 0.08f * abs(i))
+                if (!free(ex, ey)) continue
+                out.rim = 0.8f
+                out.line(x, y, x, y, ex, ey, 0.5f, ta, tb, if (i == 0) st.highlight * 0.9f else st.leafEdge, wind(y))
+            }
+            out.rim = 0f
+        }
+
+        /** A liana sagging from (x0, y0) to (x1, y1) by [sag], with big leaves hanging from it and now and then a curl. */
+        fun rope(rnd: Rng, x0: Float, y0: Float, x1: Float, y1: Float, sag: Float, ta: Float, tb: Float) {
+            val n = 26
+            val r0 = (if (li == DepthModel.NEAR) 1.6f else if (li >= DepthModel.MIDDLE) 1.2f else 0.8f) * k
+            var px = x0
+            var py = y0
+            for (i in 1..n) {
+                val u = i.toFloat() / n
+                val x = x0 + (x1 - x0) * u
+                val y = y0 + (y1 - y0) * u - sag * 4f * u * (1f - u)
+                val t0 = if (tb > ta) ta + (tb - ta) * (i - 1) / n else ta
+                val t1 = if (tb > ta) ta + (tb - ta) * i / n else ta
+                if (free(x, y, r0 + 1f) && free(px, py, r0 + 1f)) {
+                    out.rim = 0.6f
+                    out.segment(px, py, x, y, r0, r0, t0, t1, st.trunk, wind(py), wind(y))
+                    out.rim = 0f
+                    if (i % 3 == 0 && rnd.chance(0.75f)) hangLeaf(rnd, x, y, t1)
+                    if (i % 7 == 3 && rnd.chance(0.3f)) curl(rnd, x, y, t1)
+                }
+                px = x
+                py = y
+            }
+        }
+
+        /** A vine hanging from the top edge, [len] long, swaying a little, leaves in pairs and a curl at its end. */
+        fun hanging(rnd: Rng, x0: Float, len: Float, ta: Float, tb: Float) {
+            val n = 16
+            var x = x0
+            var y = top + 2f
+            var a = -PI.toFloat() / 2f + rnd.range(-0.15f, 0.15f)
+            val r0 = (if (li >= DepthModel.MIDDLE) 0.9f else 0.6f) * k
+            for (i in 1..n) {
+                a += rnd.range(-0.1f, 0.1f)
+                val x1 = x + cos(a) * len / n
+                val y1 = y + sin(a) * len / n
+                val t0 = if (tb > ta) ta + (tb - ta) * (i - 1) / n else ta
+                val t1 = if (tb > ta) ta + (tb - ta) * i / n else ta
+                if (!free(x1, y1, r0 + 1f)) return
+                out.rim = 0.7f
+                out.segment(x, y, x1, y1, r0, r0, t0, t1, st.stem, 1f, 1f)
+                out.rim = 0f
+                if (i % 3 == 0) hangLeaf(rnd, x1, y1, t1)
+                x = x1
+                y = y1
+            }
+            curl(rnd, x, y, if (tb > ta) tb else ta)
+        }
+
+        /** A big jungle leaf hanging from a rope or vine. */
+        fun hangLeaf(rnd: Rng, x: Float, y: Float, t: Float) {
+            val la = -PI.toFloat() / 2f + rnd.range(-0.9f, 0.9f)
+            val t1 = if (t > 0f) min(1f, t + LEAF_TIME) else 0f
+            if (li >= DepthModel.MIDDLE) {
+                val len = bio.leafScale * k * (if (li == DepthModel.NEAR) rnd.range(30f, 44f) else rnd.range(22f, 32f))
+                partAt(VegAtlas.LEAVES[rnd.int(0, VegAtlas.LEAVES.size)], x, y, la, len, rnd.chance(0.5f), t, t1)
+            } else {
+                val size = bio.leafScale * st.size * k * rnd.range(16f, 24f)
+                leaf(x, y, la, size, size * 0.4f, t, t1, rnd.range(-0.2f, 0.2f), outline = false, veins = false)
+            }
+        }
+
+        fun curl(rnd: Rng, x0: Float, y0: Float, t: Float) {
+            var x = x0
+            var y = y0
+            var a = -PI.toFloat() / 2f
+            val turn = (if (rnd.chance(0.5f)) 1f else -1f) * 0.42f
+            val size = st.size * k * rnd.range(10f, 18f)
+            for (i in 0 until 14) {
+                a += turn * (1f + i / 5f)
+                val l = size / 14f * (1.4f - i / 14f)
+                val x1 = x + cos(a) * l
+                val y1 = y + sin(a) * l
+                if (!free(x1, y1, 1f)) return
+                out.segment(x, y, x1, y1, 0.5f, 0.5f, t, t, st.stem, wind(y), wind(y1))
+                x = x1
+                y = y1
+            }
+        }
+
+        /**
+         * Microbiology (SDD §6.2): mushrooms on the board. The near layer has two big ones beside the LEDs, the middle
+         * layer a few groups; the base has most of them, the day lets a few more come up.
+         */
+        fun mushrooms(rnd: Rng, day: Boolean) {
+            if (li < DepthModel.MIDDLE) return
+            val near = li == DepthModel.NEAR
+            fun times(): Pair<Float, Float> {
+                if (!day) return 0f to 0f
+                val t = base + (1f - base) * rnd.range(0.05f, 0.8f)
+                return t to min(1f, t + 0.12f)
+            }
+            if (!day) {
+                val spots = if (near) DepthModel.HERO_FEET else floatArrayOf(0.06f, 0.94f)
+                for (u in spots) {
+                    val x = nearestFoot(u * w)
+                    val ht = (if (near) rnd.range(0.3f, 0.38f) else rnd.range(0.13f, 0.2f)) * (top - groundY)
+                    mushroom(rnd, x, groundY, ht, ht * rnd.range(0.7f, 0.85f), 0f, 0f)
+                    // A few small ones at its foot.
+                    repeat(if (near) 3 else 2) {
+                        val sx = x + rnd.range(-0.06f, 0.06f) * w
+                        val sh = ht * rnd.range(0.12f, 0.28f)
+                        mushroom(rnd, sx, groundY, sh, sh * rnd.range(0.8f, 1.3f), 0f, 0f)
+                    }
+                }
+            } else {
+                repeat(if (near) 2 else 3) {
+                    val (ta, tb) = times()
+                    val x = nearestFoot(rnd.range(0.02f, 0.98f) * w)
+                    val ht = (if (near) rnd.range(0.05f, 0.1f) else rnd.range(0.04f, 0.08f)) * (top - groundY)
+                    mushroom(rnd, x, groundY, ht, ht * rnd.range(0.8f, 1.2f), ta, tb)
+                }
+            }
+        }
+
+        /**
+         * A mushroom of height [ht] and cap width [capW]: a slightly bent stalk with a light band, a domed cap with a
+         * bright rim, gills underneath and glowing spots. The stalk grows first, then the cap unfolds from its middle.
+         */
+        fun mushroom(rnd: Rng, x0: Float, y0: Float, ht: Float, capW0: Float, ta: Float, tb: Float) {
+            if (ht < 3f) return
+            val grows = tb > ta
+            val tm = if (grows) ta + (tb - ta) * 0.6f else ta
+            val lean = rnd.range(-0.12f, 0.12f)
+            val n = max(3, (ht / (4f * k)).toInt()).coerceAtMost(16)
+            val r0 = max(0.6f, capW0 * 0.06f)
+            val x = x0 + sin(1.4f) * lean * ht
+            val y = y0 + ht
+            // The cap: a dome over the top of the stalk, built from columns (a horizontal centre line whose half-width
+            // is half the dome's height there). Near an LED it gets smaller until it fits; without a cap, no stalk.
+            val m = 12
+            val cx = FloatArray(m + 1)
+            val cy = FloatArray(m + 1)
+            val ca = FloatArray(m + 1)
+            val wd = FloatArray(m + 1)
+            val hRatio = rnd.range(0.42f, 0.56f)
+            var capW = capW0
+            var capH = 0f
+            var baseY = 0f
+            var fits = false
+            while (!fits && capW >= 4f * r0) {
+                capH = capW * hRatio
+                baseY = y - capH * 0.15f
+                fits = true
+                for (i in 0..m) {
+                    val u = 2f * i / m - 1f
+                    // A round dome whose underside arches up a little towards the stalk.
+                    val prof = max(0f, 1f - u * u).pow(0.6f)
+                    val lift = capH * 0.14f * max(0f, 1f - u * u)
+                    cx[i] = x - capW / 2f + capW * i / m
+                    wd[i] = max(0.5f, (capH * prof - lift) / 2f)
+                    cy[i] = baseY + lift + wd[i]
+                    ca[i] = 0f
+                    if (!free(cx[i], cy[i] + wd[i]) || !free(cx[i], baseY - 1f)) { fits = false; break }
+                }
+                if (!fits) capW *= 0.8f
+            }
+            if (!fits) return
+            for (i in 1..n) {
+                val u = i.toFloat() / n
+                if (!free(x0 + sin(u * 1.4f) * lean * ht, y0 + ht * u, r0 + 1f)) return
+            }
+            var sx = x0
+            var sy = y0
+            for (i in 1..n) {
+                val u = i.toFloat() / n
+                val x1 = x0 + sin(u * 1.4f) * lean * ht
+                val y1 = y0 + ht * u
+                val ra = r0 * (1.25f - 0.35f * (i - 1f) / n)
+                val rb = r0 * (1.25f - 0.35f * u)
+                val t0 = if (grows) ta + (tm - ta) * (i - 1) / n else ta
+                val t1 = if (grows) ta + (tm - ta) * u else ta
+                out.rim = 0.4f
+                out.segment(sx, sy, x1, y1, ra, rb, t0, t1, st.trunk, wind(sy) * 0.2f, wind(y1) * 0.2f)
+                if (ra >= 1.4f) {
+                    out.rim = 1f
+                    out.band(sx, sy, x1, y1, ra, rb, if (lean > 0f) 1f else -1f, t0, t1, st.highlight * 0.8f, wind(sy) * 0.2f, wind(y1) * 0.2f, 1f, 1f, 0f, 0f, 0.25f, 0.55f)
+                }
+                out.rim = 0f
+                sx = x1
+                sy = y1
+            }
+            val wt = wind(y) * 0.2f
+            val c0 = if (grows) tm else ta
+            out.rim = 1f
+            out.strip(x, y, cx, cy, ca, wd, 0f, c0, tb, st.leafEdge, wt)
+            out.rim = 0.2f
+            out.strip(x, y, cx, cy, ca, wd, max(1f, 0.08f * capH), c0, tb, st.leafFill, wt)
+            out.rim = 0.5f
+            // Gills: lines from the stalk out to the rim, under the cap.
+            val gills = max(3, (capW / (3f * k)).toInt()).coerceAtMost(14)
+            for (g in 0..gills) {
+                val gx = x - capW * 0.46f + capW * 0.92f * g / gills
+                out.line(x, y, x, baseY - 0.5f, gx, baseY + 0.5f, 0.5f, c0, tb, st.vein, wt)
+            }
+            out.rim = 0f
+            // Spots on the cap, glowing; amber now and then.
+            val spots = (capW / (9f * k)).toInt().coerceIn(1, 6)
+            repeat(spots) {
+                val u = rnd.range(-0.65f, 0.65f)
+                val i = ((u + 1f) / 2f * m).toInt().coerceIn(0, m)
+                val sx = cx[i]
+                val sy = cy[i] + wd[i] * rnd.range(0.0f, 0.6f)
+                out.disc(sx, sy, max(0.7f, capW * rnd.range(0.018f, 0.032f)), if (grows) tb else ta, if (grows) min(1f, tb + 0.02f) else ta, if (rnd.chance(0.3f) && li >= DepthModel.MIDDLE) AMBER_MID else st.highlight, wt)
             }
         }
 

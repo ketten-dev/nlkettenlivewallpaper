@@ -76,6 +76,9 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     /** Hanging amber charms (setting `amber_hangers`). */
     var amberHangers = AmberHangers.FEW
 
+    /** Landscape (setting `biome`); a change regenerates the vegetation. */
+    var biome = Biome.LOW_VEGETATION
+
     /** Optional line under the battery (setting `contact_text`). */
     var contactText = ""
 
@@ -107,12 +110,13 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         nightDim = s.nightDim
         seasonOverride = s.seasonMode
         amberHangers = s.amberHangers
+        biome = s.biome
         maxFps = s.maxFps
         contactText = s.contactText
         hudOnLockscreen = s.hudOnLockscreen
         previewTime = s.previewTime
         previewDate = s.previewDate
-        return prev == null || prev.pixelSize != s.pixelSize || prev.hudPosition != s.hudPosition || prev.amberHangers != s.amberHangers
+        return prev == null || prev.pixelSize != s.pixelSize || prev.hudPosition != s.hudPosition || prev.amberHangers != s.amberHangers || prev.biome != s.biome
     }
 
     private var pipeline: RenderPipeline? = null
@@ -234,8 +238,8 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         p.testPattern = testPattern
         p.drawHud = !hudHidden
         // Free zone 2 (SDD §5.3): at least the top 48 dp (0.055h), more below a deep cutout.
-        val cutout = if (h > 0 && w == screenWidth && h == screenHeight) cutoutTopPx / h.toFloat() + 0.01f else 0f
-        p.configure(w, h, pixelSize(), hudPosition, amberHangers, maxOf(VegetationGenerator.TOP_MARGIN, cutout))
+        // The scene runs to the top edge, behind status bar and camera (owner, 18-12-2026).
+        p.configure(w, h, pixelSize(), hudPosition, amberHangers, VegetationGenerator.TOP_MARGIN, biome)
     }
 
     // ---- WallpaperEvents: may arrive on any thread ----

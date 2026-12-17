@@ -11,7 +11,7 @@ class ParticleSystemTest {
 
     private fun quads(season: Season, mode: TimeMode, steps: Int = 0): FloatArray {
         val p = ParticleSystem()
-        p.reset(season, mode, SceneClock.daylight(mode), 540, 1200, hud, 7L)
+        p.reset(season, Biome.LOW_VEGETATION, mode, SceneClock.daylight(mode), 540, 1200, hud, 7L)
         repeat(steps) { p.update(0.05f) }
         val out = FloatArray(p.capacity * 24)
         val n = p.fill(out, leaves)
@@ -24,7 +24,7 @@ class ParticleSystemTest {
         // Fireflies only at dusk and at night (SDD §6.4).
         assertTrue(quads(Season.SUMMER, TimeMode.DAY).isEmpty())
         val p = ParticleSystem()
-        p.reset(Season.SUMMER, TimeMode.DAY, 1f, 540, 1200, hud, 1L)
+        p.reset(Season.SUMMER, Biome.LOW_VEGETATION, TimeMode.DAY, 1f, 540, 1200, hud, 1L)
         assertFalse(p.active)
     }
 
@@ -53,8 +53,8 @@ class ParticleSystemTest {
     fun largeStepsAreCapped() {
         val a = ParticleSystem()
         val b = ParticleSystem()
-        a.reset(Season.WINTER, TimeMode.DAY, 1f, 540, 1200, hud, 3L)
-        b.reset(Season.WINTER, TimeMode.DAY, 1f, 540, 1200, hud, 3L)
+        a.reset(Season.WINTER, Biome.LOW_VEGETATION, TimeMode.DAY, 1f, 540, 1200, hud, 3L)
+        b.reset(Season.WINTER, Biome.LOW_VEGETATION, TimeMode.DAY, 1f, 540, 1200, hud, 3L)
         a.update(5f)
         b.update(0.1f)
         val oa = FloatArray(a.capacity * 24)
