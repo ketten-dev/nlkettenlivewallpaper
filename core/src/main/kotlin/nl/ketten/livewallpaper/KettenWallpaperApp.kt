@@ -2,12 +2,13 @@ package nl.ketten.livewallpaper
 
 import com.badlogic.gdx.ApplicationAdapter
 import com.badlogic.gdx.Gdx
-import com.badlogic.gdx.utils.ScreenUtils
+import com.badlogic.gdx.graphics.Pixmap
+import com.badlogic.gdx.graphics.glutils.FrameBuffer
 import java.time.LocalDateTime
 
 /**
- * Shared by all platforms. Phase 1: black screen with the HUD block and a live battery value,
- * rendered on request only (SDD §2.1, §7).
+ * Shared by all platforms. Renders on request only (SDD §2.1, §7) through the pipeline of SDD §4.2.
+ * Phase 2: HUD block in the intensity FBO, palette pass, pixel grid.
  */
 class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdapter(), WallpaperEvents {
 
@@ -29,12 +30,26 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     var isPreview = false
         private set
 
-    private var hud: HudRenderer? = null
+    // Overrides for the desktop preview and frame export. Settings take over on Android in phase 6.
+    /** null = AUTO from the screen density (SDD §3.3). */
+    var pixelSizeOverride: Int? = null
+    var hudPosition = HudPosition.LOW
+    /** null = live clock. */
+    var fixedTime: LocalDateTime? = null
+    var testPattern = false
+
+    private var pipeline: RenderPipeline? = null
+    private var screenWidth = 0
+    private var screenHeight = 0
+
+    fun pixelSize(): Int = pixelSizeOverride ?: PixelGrid.autoPixelSize(Gdx.graphics.density)
 
     override fun create() {
         Gdx.graphics.isContinuousRendering = false
-        hud = HudRenderer().also { it.create() }
-        hud?.resize(Gdx.graphics.width, Gdx.graphics.height)
+        pipeline = RenderPipeline().also { it.create() }
+        screenWidth = Gdx.graphics.backBufferWidth
+        screenHeight = Gdx.graphics.backBufferHeight
+        configure(screenWidth, screenHeight)
         refreshTexts()
         platform.attach(this)
         Gdx.app.log(TAG, "created, continuous rendering = ${Gdx.graphics.isContinuousRendering}")
@@ -42,14 +57,17 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     }
 
     override fun resize(width: Int, height: Int) {
-        hud?.resize(width, height)
+        screenWidth = Gdx.graphics.backBufferWidth
+        screenHeight = Gdx.graphics.backBufferHeight
+        configure(screenWidth, screenHeight)
         Gdx.graphics.requestRendering()
     }
 
     override fun render() {
         framesRendered++
-        ScreenUtils.clear(0f, 0f, 0f, 1f)
-        hud?.draw()
+        val p = pipeline ?: return
+        p.renderIntensity()
+        p.renderPalette()
     }
 
     override fun resume() {
@@ -58,8 +76,40 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     }
 
     override fun dispose() {
-        hud?.dispose()
-        hud = null
+        pipeline?.dispose()
+        pipeline = null
+    }
+
+    /** Apply changed overrides (desktop keys). GL thread. */
+    fun settingsChanged() {
+        configure(screenWidth, screenHeight)
+        refreshTexts()
+        Gdx.graphics.requestRendering()
+    }
+
+    /**
+     * Render one frame of [width]×[height] off-screen with the current overrides and return it
+     * (row 0 = bottom). For the desktop export and render tests; GL thread; caller disposes.
+     */
+    fun renderToPixmap(width: Int, height: Int): Pixmap {
+        val p = pipeline ?: throw IllegalStateException("not created")
+        configure(width, height)
+        refreshTexts()
+        p.renderIntensity()
+        val target = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
+        target.begin()
+        p.renderPalette()
+        val pixmap = Pixmap.createFromFrameBuffer(0, 0, width, height)
+        target.end()
+        target.dispose()
+        configure(screenWidth, screenHeight)
+        return pixmap
+    }
+
+    private fun configure(w: Int, h: Int) {
+        val p = pipeline ?: return
+        p.testPattern = testPattern
+        p.configure(w, h, pixelSize(), hudPosition)
     }
 
     // ---- WallpaperEvents: may arrive on any thread ----
@@ -106,8 +156,8 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     }
 
     private fun refreshTexts() {
-        val now = LocalDateTime.now()
-        hud?.setTexts(
+        val now = fixedTime ?: LocalDateTime.now()
+        pipeline?.hud?.setTexts(
             HudFormat.time(now.toLocalTime()),
             HudFormat.date(now.toLocalDate(), platform.languageCode()),
             HudFormat.battery(batteryPercent)

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.12 |
+| **Versie** | 3.13 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -56,7 +56,7 @@ Een levend, organisch-elektronisch tafereel op het Android-startscherm (en optio
 
 ## 2. Architectuur
 
-LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 is ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag en desktop-preview. De Android-build en lint zijn schoon; alleen REQ-16 op het toestel moet nog worden gecontroleerd.
+LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 en 2 zijn ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag, intensiteit-FBO, palet-pass met Bayer-dithering, `pixelSize`, frame-export en `renderTests`. De Android-build en lint zijn schoon; REQ-16 moet nog op een toestel worden gecontroleerd. Ga verder met fase 3.
 
 | Module | Verantwoordelijkheid | Belangrijkste klassen |
 |---|---|---|
@@ -258,7 +258,7 @@ Zo blijft elk effect binnen het palet. Er worden geen vooraf geditherde PNG's ge
 ### 4.4 Typografie en logo
 
 - Pixelfont met OFL-licentie (standaard *Silkscreen*, tenzij de eigenaar in `docs/DECISIONS.md` een ander kiest), gerenderd via gdx-freetype met `mono = true` (geen anti-aliasing), op een grootte in hele art-pixels. Wordt aangemaakt bij `create` en bij wijziging van het formaat. Neem `OFL.txt` op in de assets.
-- **Logo:** `logo_ketten_mark.png`, de kettingschakel met scheut uit het app-icoon (50×39 px). Het is een grijswaardenkaart: pixelwaarde / 255 = intensiteit, en 0 betekent niets tekenen. Teken het in de intensiteit-FBO met een geheel schaalgetal `m = max(1, round(0.045 · FBO-hoogte / 39))`, Nearest, zodat de palet-pass het net zo kleurt als de rest van de scène. Direct eronder staat het woord `KETTEN` in het pixelfont (tint 4). Ontbreekt het bestand, dan alleen het woord.
+- **Logo:** `logo_ketten_mark.png` (50×39 px) en `logo_ketten_mark_small.png` (26×18 px, dezelfde schakel op halve schaal en net zo scherp), beide uit `tools/make_icon.py`. Het zijn grijswaardenkaarten: pixelwaarde / 255 = intensiteit, en 0 betekent niets tekenen. Ze worden in de intensiteit-FBO getekend, Nearest, zodat de palet-pass ze net zo kleurt als de rest van de scène. De maximale hoogte is `0.054 · FBO-hoogte`: zo blijft het logo binnen het HUD-blok en vrij van het woord `KETTEN`. Past het grote logo daarin, dan wordt het getekend met schaal `m = floor(maxhoogte / 39)`; anders het kleine met `m = max(1, floor(maxhoogte / 18))`. Direct eronder staat het woord `KETTEN` in het pixelfont (tint 4). Ontbreken de bestanden, dan alleen het woord.
 
 ---
 
@@ -515,7 +515,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 - **D** = test op het toestel (handmatig met checklist, of via `adb`).
 - **I** = inspectie of code review.
 
-**Render-testmatrix** (Gradle-taak `renderTests`): 5 biomen × 4 seizoenen × 6 weertypes × `g ∈ {0, 0.5, 1}` × 3 HUD-posities, op de formaten 1080×2400, 1080×1920, 1812×2176 en 1600×2560. Daarvan een representatieve deelverzameling per commit, de volledige matrix per fase.
+**Render-testmatrix** (Gradle-taak `./gradlew lwjgl3:renderTests`, rapport in `build/render-tests/report.txt`; de taak faalt als een beeld faalt). Stand na fase 2: 4 formaten × `pixelSize` 1–4 × 3 HUD-posities, plus het testbeeld per formaat en `pixelSize` (64 beelden). Breid de matrix per fase uit tot: 5 biomen × 4 seizoenen × 6 weertypes × `g ∈ {0, 0.5, 1}` × 3 HUD-posities, op de formaten 1080×2400, 1080×1920, 1812×2176 en 1600×2560. Daarvan een representatieve deelverzameling per commit, de volledige matrix per fase.
 
 | ID | Eis | Test |
 |---|---|---|
@@ -576,7 +576,8 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 | `L` | Vergrendelscherm simuleren |
 | `P` | `pixelSize` 1–4 |
 | `1`–`4` | Vensterformaat: 20:9, 16:9, foldable, tablet |
-| `F` | Screenshot naar PNG |
+| `F` | Screenshot naar PNG (in `build/screenshots/`) |
+| `R` | Testbeeld aan/uit: effen vlakken k/5 en een verloop 0..1 (fase 2) |
 
 **Commandline:** `--screenshot <bestand.png>` (bestaat al) rendert één beeld en sluit af. `--export spec.json --out <map>` rendert de frames uit de spec (tijd, datum, bioom, seizoen, weer, HUD-positie, formaat, horizon) naar PNG's en sluit af. Dit voedt de render-tests (§10) en laat de agent zelf beoordelen wat hij gebouwd heeft.
 

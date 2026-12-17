@@ -8,6 +8,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont
 import com.badlogic.gdx.graphics.g2d.GlyphLayout
 import com.badlogic.gdx.graphics.g2d.SpriteBatch
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator
+import com.badlogic.gdx.utils.Align
 import com.badlogic.gdx.utils.Disposable
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -15,16 +16,19 @@ import kotlin.math.roundToInt
 /**
  * HUD block (SDD §4.4, §5.3): chain-link logo, KETTEN, subtitle, time, date, battery.
  *
- * Phase 1 draws straight to the screen in palette colours. From phase 2 on this moves into the
- * intensity FBO and the palette pass colours it (SDD §4.2).
- * Layouts are rebuilt only when a text or the screen size changes; [draw] allocates nothing.
+ * Draws intensities into the intensity FBO, in art pixels; the palette pass turns them into colour.
+ * Text uses exact tints (k/5), so it comes out solid, without dither.
+ * Layouts are rebuilt only when a text, the position or the FBO size changes; [draw] allocates nothing.
  */
 class HudRenderer : Disposable {
     private val batch = SpriteBatch()
     private var logo: Texture? = null
+    private var logoSmall: Texture? = null
+    private var activeLogo: Texture? = null
     private var fontLarge: BitmapFont? = null
     private var fontMedium: BitmapFont? = null
     private var fontSmall: BitmapFont? = null
+    private var fontUnit = 0
 
     private val wordmark = Line()
     private val subtitle = Line()
@@ -34,6 +38,7 @@ class HudRenderer : Disposable {
 
     private var width = 0
     private var height = 0
+    private var position = HudPosition.LOW
     private var logoX = 0f
     private var logoY = 0f
     private var logoW = 0f
@@ -44,15 +49,25 @@ class HudRenderer : Disposable {
     private var batteryText = ""
 
     fun create() {
-        logo = loadLogo()
+        logo = loadLogo(LOGO_FILE)
+        logoSmall = loadLogo(LOGO_SMALL_FILE)
     }
 
-    fun resize(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
-        width = w
-        height = h
-        batch.projectionMatrix.setToOrtho2D(0f, 0f, w.toFloat(), h.toFloat())
-        createFonts(h)
+    /** [artW]×[artH] is the size of the intensity FBO. */
+    fun resize(artW: Int, artH: Int) {
+        if (artW <= 0 || artH <= 0) return
+        if (artW == width && artH == height) return
+        width = artW
+        height = artH
+        batch.projectionMatrix.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
+        val u = max(1, (artH / 600f).roundToInt())
+        if (u != fontUnit) createFonts(u)
+        layout()
+    }
+
+    fun setPosition(p: HudPosition) {
+        if (p == position) return
+        position = p
         layout()
     }
 
@@ -67,7 +82,8 @@ class HudRenderer : Disposable {
     fun draw() {
         if (width == 0) return
         batch.begin()
-        logo?.let { batch.draw(it, logoX, logoY, logoW, logoH) }
+        batch.setColor(1f, 1f, 1f, 1f)
+        activeLogo?.let { batch.draw(it, logoX, logoY, logoW, logoH) }
         wordmark.draw(batch)
         subtitle.draw(batch)
         time.draw(batch)
@@ -79,10 +95,20 @@ class HudRenderer : Disposable {
     private fun layout() {
         if (width == 0) return
         val h = height.toFloat()
-        val center = HUD_CENTER_LOW * h
+        val center = position.center * h
 
-        logo?.let {
-            val m = max(1, (0.045f * h / it.height).roundToInt())
+        // The largest mark that fits between the top of the block and the word KETTEN:
+        // the full mark at an integer scale, or the half-size mark on coarse art grids (SDD §4.4).
+        val maxH = LOGO_MAX_HEIGHT * h
+        val big = logo
+        val small = logoSmall
+        activeLogo = when {
+            big != null && big.height <= maxH -> big
+            small != null -> small
+            else -> big
+        }
+        activeLogo?.let {
+            val m = max(1, (maxH / it.height).toInt())
             logoW = (it.width * m).toFloat()
             logoH = (it.height * m).toFloat()
             logoX = ((width - logoW) / 2f).roundToInt().toFloat()
@@ -96,9 +122,9 @@ class HudRenderer : Disposable {
     }
 
     /** Silkscreen is drawn on an 8-unit grid: sizes that are a multiple of 8 stay pixel-sharp. */
-    private fun createFonts(h: Int) {
+    private fun createFonts(u: Int) {
         disposeFonts()
-        val u = max(1, (h / 600f).roundToInt())
+        fontUnit = u
         try {
             val generator = FreeTypeFontGenerator(Gdx.files.internal(FONT_FILE))
             try {
@@ -138,18 +164,17 @@ class HudRenderer : Disposable {
 
     /**
      * logo_ketten_mark.png is an intensity map: value / 255 = intensity, 0 = nothing (SDD §4.4).
-     * Until the palette pass exists (phase 2) the intensities are mapped to palette colours here.
+     * Loaded as grey (v, v, v) with alpha 0 where v = 0, so it is drawn into the FBO unchanged.
      */
-    private fun loadLogo(): Texture? = try {
-        val src = Pixmap(Gdx.files.internal(LOGO_FILE))
+    private fun loadLogo(file: String): Texture? = try {
+        val src = Pixmap(Gdx.files.internal(file))
         val out = Pixmap(src.width, src.height, Pixmap.Format.RGBA8888)
         val singleChannel = src.format == Pixmap.Format.Alpha || src.format == Pixmap.Format.Intensity
         for (y in 0 until src.height) {
             for (x in 0 until src.width) {
                 val px = src.getPixel(x, y)
                 val v = if (singleChannel) px and 0xFF else (px ushr 24) and 0xFF
-                val index = (v / 51f).roundToInt().coerceIn(0, 5)
-                if (index > 0) out.drawPixel(x, y, PALETTE_RGBA[index])
+                if (v > 0) out.drawPixel(x, y, (v shl 24) or (v shl 16) or (v shl 8) or 0xFF)
             }
         }
         src.dispose()
@@ -158,7 +183,7 @@ class HudRenderer : Disposable {
             out.dispose()
         }
     } catch (e: Exception) {
-        Gdx.app.error(TAG, "Logo $LOGO_FILE unusable, showing only the word KETTEN", e)
+        Gdx.app.error(TAG, "Logo $file unusable", e)
         null
     }
 
@@ -166,11 +191,13 @@ class HudRenderer : Disposable {
         fontSmall?.dispose(); fontSmall = null
         fontMedium?.dispose(); fontMedium = null
         fontLarge?.dispose(); fontLarge = null
+        fontUnit = 0
     }
 
     override fun dispose() {
         disposeFonts()
         logo?.dispose()
+        logoSmall?.dispose()
         batch.dispose()
     }
 
@@ -184,7 +211,7 @@ class HudRenderer : Disposable {
         fun set(f: BitmapFont?, text: String, tint: Color, centerY: Float) {
             font = f
             if (f == null) return
-            layout.setText(f, text, tint, 0f, com.badlogic.gdx.utils.Align.left, false)
+            layout.setText(f, text, tint, 0f, Align.left, false)
             x = ((width - layout.width) / 2f).roundToInt().toFloat()
             y = (centerY + layout.height / 2f).roundToInt().toFloat()
         }
@@ -198,16 +225,13 @@ class HudRenderer : Disposable {
         private const val TAG = "KETTEN"
         private const val FONT_FILE = "fonts/Silkscreen-Regular.ttf"
         private const val LOGO_FILE = "logo_ketten_mark.png"
+        private const val LOGO_SMALL_FILE = "logo_ketten_mark_small.png"
+
+        /** Logo height limit as a fraction of the screen height: keeps it inside the block and clear of KETTEN. */
+        private const val LOGO_MAX_HEIGHT = 0.054f
         private const val SUBTITLE = "— ORGANIC // HARDWARE —"
 
-        /** HUD position LOW (default, SDD §5.3). Positions MIDDLE and HIGH arrive with the settings in phase 6. */
-        private const val HUD_CENTER_LOW = 0.36f
-
-        /** SDD §4.1, as RGBA8888. */
-        private val PALETTE_RGBA = intArrayOf(
-            0x000000FF, 0x143326FF, 0x2B5843FF, 0x589376FF, 0xA7CFAFFF.toInt(), 0xE6F4E9FF.toInt()
-        )
-        private val TINT_3 = Color(PALETTE_RGBA[3])
-        private val TINT_4 = Color(PALETTE_RGBA[4])
+        private val TINT_3 = Color(Palette.tint(3), Palette.tint(3), Palette.tint(3), 1f)
+        private val TINT_4 = Color(Palette.tint(4), Palette.tint(4), Palette.tint(4), 1f)
     }
 }

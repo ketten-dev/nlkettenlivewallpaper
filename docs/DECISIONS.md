@@ -26,3 +26,11 @@ Beslissingen in dit bestand gaan voor `docs/KETTEN_SDD.md`.
 - **Desktop `--screenshot <bestand.png>`:** rendert één beeld en sluit af. Voorloper van `--export` (§11).
 - **Android-build gecontroleerd (17-12-2026):** `android:assembleDebug` en `android:lintDebug` slagen zonder fouten of waarschuwingen. De samengevoegde manifest bevat ook `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` (een interne signature-permissie), `androidx.startup.InitializationProvider` en `ProfileInstallReceiver`. Die komen van AndroidX-bibliotheken die LibGDX meeneemt. Het zijn geen permissies die de gebruiker ziet of die in de Data safety thuishoren.
 - **D8-waarschuwing** "Unexpected error during rewriting of Kotlin metadata" bij `kotlin-stdlib` 2.5.0: alleen een waarschuwing, de build slaagt. Hij komt doordat Kotlin nieuwer is dan de D8 in AGP. Controleer in fase 11 of de R8-release er last van heeft (REQ-27).
+
+**Fase 2 (17-12-2026)**
+- **Bayer en texel uit `gl_FragCoord`:** de palet-shader leidt de art-pixel af van `gl_FragCoord / pixelSize` en leest het texelmidden van de FBO. Hij gebruikt dus niet de geïnterpoleerde texture-coördinaat. Zo leest elk p×p-blok exact hetzelfde texel en dezelfde drempel, ook met `mediump` (REQ-03).
+- **Palet als 6×1-texture:** GLSL ES 2.0 garandeert geen dynamische index in uniform-arrays in de fragment-shader.
+- **Logo past zich aan het raster aan:** bij een grof raster (`pixelSize` 3–4) paste het logo van 39 art-pixels niet in het HUD-blok. De render-tests vonden dat (REQ-02). Er is nu een kleine variant (`logo_ketten_mark_small.png`, 26×18), net als de grote op het raster getekend door `tools/make_icon.py`, en een maximale hoogte van `0.054h` (SDD §4.4).
+- **Render-tests:** `./gradlew lwjgl3:renderTests` rendert 64 beelden (4 formaten × `pixelSize` 1–4 × HUD-posities, plus het testbeeld) en controleert REQ-01, -02, -03 en -25, plus effen tinten k/5 in het testbeeld. Stand 17-12-2026: 64/64.
+- **Testbeeld (`R` in de desktop-preview):** effen vlakken k/5 en een verloop. Alleen voor ontwikkeling; het alloceert per frame een paar `Pair`-objecten en staat nooit aan op Android.
+- **Desktoptoetsen in fase 2:** `P`, `H`, `R`, `1`–`4` en `F`. De overige toetsen uit §11 komen in de fasen die ze nodig hebben.

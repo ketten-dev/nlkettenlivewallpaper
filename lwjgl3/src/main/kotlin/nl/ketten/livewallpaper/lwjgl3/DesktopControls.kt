@@ -1,0 +1,59 @@
+package nl.ketten.livewallpaper.lwjgl3
+
+import com.badlogic.gdx.Gdx
+import com.badlogic.gdx.Input
+import com.badlogic.gdx.InputAdapter
+import com.badlogic.gdx.graphics.PixmapIO
+import nl.ketten.livewallpaper.HudPosition
+import nl.ketten.livewallpaper.KettenWallpaperApp
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.zip.Deflater
+
+/** Keys of the desktop preview (SDD §11). The others arrive with the phases that need them. */
+class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
+    override fun keyDown(keycode: Int): Boolean {
+        when (keycode) {
+            Input.Keys.P -> {
+                app.pixelSizeOverride = app.pixelSize() % 4 + 1
+                log("pixelSize ${app.pixelSizeOverride}")
+            }
+            Input.Keys.H -> {
+                app.hudPosition = HudPosition.values()[(app.hudPosition.ordinal + 1) % HudPosition.values().size]
+                log("HUD ${app.hudPosition}")
+            }
+            Input.Keys.R -> {
+                app.testPattern = !app.testPattern
+                log("test figure ${if (app.testPattern) "on" else "off"}")
+            }
+            Input.Keys.NUM_1 -> window(432, 960, "20:9")
+            Input.Keys.NUM_2 -> window(450, 800, "16:9")
+            Input.Keys.NUM_3 -> window(604, 725, "foldable")
+            Input.Keys.NUM_4 -> window(500, 800, "tablet")
+            Input.Keys.F -> screenshot()
+            else -> return false
+        }
+        app.settingsChanged()
+        return true
+    }
+
+    private fun window(w: Int, h: Int, label: String) {
+        Gdx.graphics.setWindowedMode(w, h)
+        log("window $label ${w}x$h")
+    }
+
+    private fun screenshot() {
+        val w = Gdx.graphics.backBufferWidth
+        val h = Gdx.graphics.backBufferHeight
+        val pm = app.renderToPixmap(w, h)
+        val name = "ketten-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".png"
+        val file = File("../build/screenshots", name).absoluteFile
+        file.parentFile.mkdirs()
+        PixmapIO.writePNG(Gdx.files.absolute(file.path), pm, Deflater.DEFAULT_COMPRESSION, true)
+        pm.dispose()
+        log("screenshot ${file.path}")
+    }
+
+    private fun log(msg: String) = Gdx.app.log("KETTEN", msg)
+}

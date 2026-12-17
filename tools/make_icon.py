@@ -10,7 +10,8 @@ Writes: app-icon-512.png                       Google Play icon (64 art px, 8x)
         mipmap-<density>/ic_launcher_monochrome.png  themed-icon silhouette, white
         preview-launcher-round.png             how it looks under a round mask
         logo_ketten_mark.png                   HUD mark: grayscale intensity map (I*255)
-        preview-hud-mark.png                   how the HUD mark looks after the palette pass
+        logo_ketten_mark_small.png             same at half scale, for coarse art grids
+        preview-hud-mark*.png                  how the HUD marks look after the palette pass
         (adaptive background: colour #000000, no file)
 """
 import math, os, sys
@@ -37,12 +38,14 @@ PINDA = (arc(30,50,35,270,90) + bez((30,85),(50,85),(55,70),(75,70))[1:]
          + bez((75,70),(95,70),(100,85),(120,85))[1:] + arc(120,50,35,90,-90)[1:]
          + bez((120,15),(100,15),(95,30),(75,30))[1:] + bez((75,30),(55,30),(50,15),(30,15))[1:])
 
-def render(G, off, glow=True, traces=True):
+def render(G, off, glow=True, traces=True, scale=1.0):
     """Return (intensity grid, silhouette grid) for a G x G canvas with the
-    64-px design box at offset `off`."""
+    64-px design box at offset `off`. `scale` < 1 draws a smaller variant
+    natively (sharp pixels, no resampling)."""
     W = G * S
-    CX, CY = off + 32.0, off + 37.0
-    def P(ux, uy): return ((CX + (ux-75)*K) * S, (CY + (uy-50)*K) * S)
+    k = K * scale
+    CX, CY = off + 32.0 * scale, off + 37.0 * scale
+    def P(ux, uy): return ((CX + (ux-75)*k) * S, (CY + (uy-50)*k) * S)
     def new(): return Image.new("L", (W, W), 0)
     def cov(img):
         sm = img.resize((G, G), Image.BOX)
@@ -60,12 +63,12 @@ def render(G, off, glow=True, traces=True):
     if traces: layers.append((tr, T(2)))
     # Sprout growing out of the top of the link.
     stem = new(); (tx, ty) = P(75, 30); tx, ty = tx/S, ty/S
-    sp = [(tx + 3.0*math.sin(t*2.6)*t, ty - t*17) for t in [i/60 for i in range(61)]]
-    ImageDraw.Draw(stem).line([(x*S, y*S) for x, y in sp], fill=255, width=int(1.6*S), joint="curve")
+    sp = [(tx + 3.0*scale*math.sin(t*2.6)*t, ty - t*17*scale) for t in [i/60 for i in range(61)]]
+    ImageDraw.Draw(stem).line([(x*S, y*S) for x, y in sp], fill=255, width=int(max(1.0, 1.6*scale)*S), joint="curve")
     layers.append((stem, T(3)))
     lv = new()
     for t, ang, ln, wd in [(0.30,-150,7.5,3.6),(0.52,-25,8.5,4.0),(0.74,-160,6.5,3.2),(0.93,-60,6.0,3.0)]:
-        x, y = sp[int(t*60)]; a = math.radians(ang)
+        x, y = sp[int(t*60)]; a = math.radians(ang); ln, wd = ln*scale, max(1.6, wd*scale)
         half = [(i/40*ln, math.sin(math.pi*i/40)*wd/2) for i in range(41)]
         shape = half + [(px, -py) for px, py in reversed(half)]
         ImageDraw.Draw(lv).polygon([((x+px*math.cos(a)-py*math.sin(a))*S,
@@ -74,19 +77,19 @@ def render(G, off, glow=True, traces=True):
     # The link itself, on top.
     inside = new(); ImageDraw.Draw(inside).polygon([P(*p) for p in PINDA], fill=255)
     layers.append((inside, 0.0))
-    outline = new(); dd = ImageDraw.Draw(outline); w = 8*K*S; pts = [P(*p) for p in PINDA]
+    outline = new(); dd = ImageDraw.Draw(outline); w = max(1.0, 8*k)*S; pts = [P(*p) for p in PINDA]
     dd.line(pts + [pts[0]], fill=255, width=int(round(w)), joint="curve")
     for x, y in pts: dd.ellipse((x-w/2, y-w/2, x+w/2, y+w/2), fill=255)
     layers.append((outline, T(4)))
     rings = new(); dr = ImageDraw.Draw(rings)
     for ux in (30, 120):
-        cx, cy = P(ux, 50); r = 16*K*S; ww = 8*K*S
+        cx, cy = P(ux, 50); r = 16*k*S; ww = max(1.0, 8*k)*S
         dr.ellipse((cx-r-ww/2, cy-r-ww/2, cx+r+ww/2, cy+r+ww/2), fill=255)
         dr.ellipse((cx-r+ww/2, cy-r+ww/2, cx+r-ww/2, cy+r-ww/2), fill=0)
     layers.append((rings, T(3)))
     dots = new(); dt = ImageDraw.Draw(dots)
     for ux in (30, 120):
-        cx, cy = P(ux, 50); r = 7*K*S; dt.ellipse((cx-r, cy-r, cx+r, cy+r), fill=255)
+        cx, cy = P(ux, 50); r = max(0.75, 7*k)*S; dt.ellipse((cx-r, cy-r, cx+r, cy+r), fill=255)
     layers.append((dots, T(5)))
 
     I = [[0.0]*G for _ in range(G)]
@@ -141,24 +144,28 @@ def main(out):
     m = Image.new("L", (288, 288), 0); ImageDraw.Draw(m).ellipse((0, 0, 287, 287), fill=255)
     bg = Image.new("RGB", (288, 288), (60, 60, 60)); bg.paste(prev, (0, 0), m)
     bg.save(os.path.join(out, "preview-launcher-round.png"))
-    # HUD mark for inside the wallpaper: link + sprout, no glow, no traces.
-    # Grayscale intensity map (value = I * 255, 0 = nothing); the wallpaper's own
-    # palette pass turns it into colour, so it dithers like the rest of the scene.
-    I, _ = render(64, 0, glow=False, traces=False)
-    xs = [x for y in range(64) for x in range(64) if I[y][x] > 0]
-    ys = [y for y in range(64) for x in range(64) if I[y][x] > 0]
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    mark = Image.new("L", (x1 - x0 + 1, y1 - y0 + 1), 0)
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1):
-            mark.putpixel((x - x0, y - y0), int(round(I[y][x] * 255)))
-    mark.save(os.path.join(out, "logo_ketten_mark.png"))
-    idx = to_index(I, 64)
-    pv = Image.new("RGB", (x1 - x0 + 1, y1 - y0 + 1))
-    for y in range(y0, y1 + 1):
-        for x in range(x0, x1 + 1): pv.putpixel((x - x0, y - y0), PALETTE[idx[y][x]])
-    pv.resize((pv.width * 6, pv.height * 6), Image.NEAREST).save(os.path.join(out, "preview-hud-mark.png"))
-    print("ok", mark.size)
+    # HUD marks for inside the wallpaper: link + sprout, no glow, no traces.
+    # Grayscale intensity maps (value = I * 255, 0 = nothing); the wallpaper's own
+    # palette pass turns them into colour, so they dither like the rest of the scene.
+    # The small variant is for coarse art grids where the full mark would not fit (SDD §4.4).
+    sizes = []
+    for name, G, scale in (("logo_ketten_mark", 64, 1.0), ("logo_ketten_mark_small", 40, 0.5)):
+        I, _ = render(G, 0, glow=False, traces=False, scale=scale)
+        xs = [x for y in range(G) for x in range(G) if I[y][x] > 0]
+        ys = [y for y in range(G) for x in range(G) if I[y][x] > 0]
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        mark = Image.new("L", (x1 - x0 + 1, y1 - y0 + 1), 0)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                mark.putpixel((x - x0, y - y0), int(round(I[y][x] * 255)))
+        mark.save(os.path.join(out, name + ".png"))
+        idx = to_index(I, G)
+        pv = Image.new("RGB", (x1 - x0 + 1, y1 - y0 + 1))
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1): pv.putpixel((x - x0, y - y0), PALETTE[idx[y][x]])
+        pv.resize((pv.width * 6, pv.height * 6), Image.NEAREST).save(os.path.join(out, "preview-" + name.replace("logo_ketten_", "hud-").replace("_", "-") + ".png"))
+        sizes.append(mark.size)
+    print("ok", sizes)
 
 if __name__ == "__main__":
     main(sys.argv[1])

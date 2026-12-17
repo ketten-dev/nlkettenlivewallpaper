@@ -269,3 +269,19 @@ tasks.withType(JavaExec.class).configureEach {
 if(enableGraalNative == 'true') {
   apply from: file("nativeimage.gradle")
 }
+// Render tests (SDD §10): renders the test matrix off-screen to build/render-tests and checks the
+// pixels for REQ-01, -02, -03 and -25. Fails the build if any frame fails. Report: build/render-tests/report.txt
+tasks.register('renderTests', JavaExec) {
+  group = 'verification'
+  description = 'Renders the test matrix and checks the pixels (SDD §10).'
+  dependsOn 'classes'
+  mainClass = application.mainClass
+  classpath = sourceSets.main.runtimeClasspath
+  workingDir = rootProject.file('assets').path
+  args '--render-tests', rootProject.file('build/render-tests').path
+  if (JavaVersion.current().isJava9Compatible()) {
+    jvmArgs += "--enable-native-access=ALL-UNNAMED"
+    jvmArgs += "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"
+  }
+  if (os.contains('mac')) jvmArgs += "-XstartOnFirstThread"
+}

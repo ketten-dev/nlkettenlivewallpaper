@@ -2,6 +2,8 @@
 
 package nl.ketten.livewallpaper.lwjgl3
 
+import com.badlogic.gdx.ApplicationListener
+import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration
 import com.badlogic.gdx.scenes.scene2d.utils.UIUtils
@@ -9,7 +11,13 @@ import org.lwjgl.glfw.GLFW
 import nl.ketten.livewallpaper.KettenWallpaperApp
 import java.io.File
 
-/** Desktop preview (SDD §11). Key controls and frame export follow from phase 2. */
+/**
+ * Desktop preview (SDD §11).
+ * - no arguments: preview window with keys (see [DesktopControls])
+ * - `--export spec.json --out <dir>`: render the frames from the spec to PNG and exit
+ * - `--render-tests <dir>`: render the test matrix, check the pixels (SDD §10), exit 1 on failure
+ * - `--screenshot <file.png>`: render the window once, save it and exit
+ */
 fun main(args: Array<String>) {
     // This handles macOS support and helps on Windows.
     if (StartupHelper.startNewJvmIfRequired())
@@ -25,12 +33,23 @@ fun main(args: Array<String>) {
     }
 
     val app = KettenWallpaperApp(DesktopPlatformBridge())
-    val screenshotAt = args.indexOf("--screenshot")
-    val listener = if (screenshotAt >= 0 && screenshotAt + 1 < args.size) {
-        ScreenshotListener(app, File(args[screenshotAt + 1]))
-    } else {
-        app
+    fun arg(name: String): String? = args.indexOf(name).let { if (it >= 0 && it + 1 < args.size) args[it + 1] else null }
+
+    var exporter: FrameExporter? = null
+    val listener: ApplicationListener = when {
+        arg("--render-tests") != null ->
+            FrameExporter(app, FrameSpec.renderTestMatrix(), File(arg("--render-tests")!!), runChecks = true).also { exporter = it }
+        arg("--export") != null ->
+            FrameExporter(app, FrameSpec.readSpecFile(File(arg("--export")!!)), File(arg("--out") ?: "export"), runChecks = false).also { exporter = it }
+        arg("--screenshot") != null -> ScreenshotListener(app, File(arg("--screenshot")!!))
+        else -> object : ApplicationListener by app {
+            override fun create() {
+                app.create()
+                Gdx.input.inputProcessor = DesktopControls(app)
+            }
+        }
     }
+    val headless = exporter != null
 
     Lwjgl3Application(listener, Lwjgl3ApplicationConfiguration().apply {
         setTitle("Ketten Pixel Live Wallpaper")
@@ -46,6 +65,7 @@ fun main(args: Array<String>) {
 
 
         setWindowedMode(450, 975)
+        if (headless) setInitialVisible(false)
         //// You can change these files; they are in lwjgl3/src/main/resources/ .
         //// They can also be loaded from the root of assets/ .
         setWindowIcon(*(arrayOf(128, 64, 32, 16).map { "ketten$it.png" }.toTypedArray()))
@@ -61,4 +81,5 @@ fun main(args: Array<String>) {
 //        setOpenGLEmulation(Lwjgl3ApplicationConfiguration.GLEmulation.ANGLE_GLES20, 0, 0)
 
     })
+    if ((exporter?.failedFrames ?: 0) > 0) System.exit(1)
 }
