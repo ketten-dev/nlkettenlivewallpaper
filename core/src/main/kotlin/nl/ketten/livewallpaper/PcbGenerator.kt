@@ -90,6 +90,8 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         val glow = MeshOut(vpx, vpy)
         val ledOn = MeshOut(vpx, vpy)
         val ledOff = MeshOut(vpx, vpy)
+        val halo = MeshOut(vpx, vpy)
+        val ledPositions = ArrayList<Float>()
 
         // Clearance grid over the detail region; 0 = free, otherwise the id of what lies there.
         val g = 3f * k
@@ -427,13 +429,19 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 val x = vpx + side * rnd.range(0.66f, 0.74f) * 0.5f * w * z
                 if (!tryPlace(f, x, d, hero = false)) continue
                 glow.glowDisc(x, d, LED_GLOW_RADIUS * k, LED_GLOW)
+                // Lit: the whole lens is white hot, the flange catches the light. Unlit: dark green plastic.
                 for ((mesh, on) in listOf(ledOn to true, ledOff to false)) {
-                    val side3 = if (on) Palette.tint(4) else Palette.tint(2)
-                    val top3 = if (on) Palette.tint(5) else Palette.tint(3)
-                    mesh.solid(cylinder(0f, 0f, 5.2f, 0f, 1.2f, Palette.tint(2), Palette.tint(1), -1f, false).moved(x, d))
-                    mesh.solid(cylinder(0f, 0f, 4.5f, 1.2f, 11f, top3, side3, -1f, false).moved(x, d))
-                    mesh.solid(cylinder(0f, 0f, 3.2f, 11f, 13.5f, top3, top3, -1f, false).moved(x, d))
+                    val lens = if (on) Palette.tint(5) else Palette.tint(2)
+                    val dome = if (on) Palette.tint(5) else Palette.tint(3)
+                    val flangeTop = if (on) Palette.tint(4) else Palette.tint(2)
+                    mesh.solid(cylinder(0f, 0f, 5.2f, 0f, 1.2f, flangeTop, Palette.tint(1), -1f, false).moved(x, d))
+                    mesh.solid(cylinder(0f, 0f, 4.5f, 1.2f, 11f, dome, lens, -1f, false).moved(x, d))
+                    mesh.solid(cylinder(0f, 0f, 3.2f, 11f, 13.5f, dome, dome, -1f, false).moved(x, d))
                 }
+                // Light in the air around the lens (a vertical disc facing the viewer), added like the glow.
+                val hc = LED_LIGHT_HEIGHT * k
+                halo.haloDisc(x, d - 5f * k, hc, LED_HALO_RADIUS * k, LED_HALO)
+                ledPositions += x; ledPositions += d; ledPositions += hc
             }
         }
 
@@ -775,11 +783,13 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             bodies.sortWith(compareByDescending<BodyPart> { it.compKey }.thenByDescending { it.partKey })
             for (b in bodies) (if (b.inFront) front else back).solid(b.solid)
             // Order matters: see PcbGeometry. The glow lies on the board, under every body.
-            val layers = listOf(substrate, copper, silk, pads, glow, back, front, ledOn, ledOff)
+            val layers = listOf(substrate, copper, silk, pads, glow, back, front, ledOn, ledOff, halo)
             val starts = IntArray(layers.size + 1)
             for (i in layers.indices) starts[i + 1] = starts[i] + layers[i].idx.size
             val glowFirst = (substrate.v.size + copper.v.size + silk.v.size + pads.v.size) / FLOATS_PER_VERTEX
             val glowVertices = glowFirst until glowFirst + glow.count
+            val haloFirst = (layers.sumOf { it.v.size } - halo.v.size) / FLOATS_PER_VERTEX
+            val haloVertices = haloFirst until haloFirst + halo.count
             val vSize = layers.sumOf { it.v.size }
             val iSize = layers.sumOf { it.idx.size }
             val vertexCount = vSize / FLOATS_PER_VERTEX
@@ -797,7 +807,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 vo += lv.size
                 io += li.size
             }
-            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 10), glowVertices)
+            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 11), glowVertices, haloVertices, ledPositions.toFloatArray())
         }
     }
 
@@ -907,6 +917,23 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 val px = x + r * cos(a).toFloat()
                 val pd = d + r * sin(a).toFloat()
                 vert(px, pd, sx(px, pd), sy(pd), 0f)
+            }
+            for (i in 1..n) {
+                idx.add(base); idx.add(base + i); idx.add(base + i + 1)
+            }
+        }
+
+        /** Light in the air: a disc standing at distance [d], centre height [h], facing the viewer; additive. */
+        fun haloDisc(x: Float, d: Float, h: Float, r: Float, intensity: Float) {
+            val n = 24
+            val base = count
+            fun put(px: Float, ph: Float, i: Float) {
+                v.add(px); v.add(ph); v.add(vpy / d); v.add(0f); v.add(0f); v.add(i)
+            }
+            put(x, h, intensity)
+            for (i in 0..n) {
+                val a = 2 * PI * i / n
+                put(x + r * cos(a).toFloat(), max(0f, h + r * sin(a).toFloat()), 0f)
             }
             for (i in 1..n) {
                 idx.add(base); idx.add(base + i); idx.add(base + i + 1)
@@ -1073,8 +1100,13 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         private const val MAX_COMPONENT_Z = 2.4f
 
         /** LED glow on the board: intensity added in the centre, and its radius in size units. */
-        const val LED_GLOW = 0.4f
-        const val LED_GLOW_RADIUS = 26f
+        const val LED_GLOW = 0.5f
+        const val LED_GLOW_RADIUS = 34f
+
+        /** Light in the air around a lit LED: intensity added in the centre, radius, and the height of the centre. */
+        const val LED_HALO = 0.45f
+        const val LED_HALO_RADIUS = 14f
+        const val LED_LIGHT_HEIGHT = 10f
 
         /** Beyond this distance no footprint is populated: bodies would be too small to read. */
         private const val POP_Z_MAX = 2.5f
@@ -1099,13 +1131,19 @@ class PcbGeometry(
     val indices: ShortArray,
     val layerPads: Array<FloatArray>,
     /**
-     * Index offsets of the parts, in draw order: [GLOW] (LED glow, additive, only with LEDs on), [BACK] (bodies behind
-     * plant layer 2), [FRONT] (bodies in front of it; phase 4 draws them after that layer), [LED_ON], [LED_OFF], [END].
-     * Everything before [GLOW] is the board itself.
+     * Index offsets of the parts, in draw order: [GLOW] (LED glow on the board, additive, only with LEDs on), [BACK]
+     * (bodies behind plant layer 2), [FRONT] (bodies in front of it; phase 4 draws them after that layer), [LED_ON],
+     * [LED_OFF], [HALO] (light in the air around lit LEDs, additive), [END]. Everything before [GLOW] is the board.
      */
-    val parts: IntArray = intArrayOf(indices.size, indices.size, indices.size, indices.size, indices.size, indices.size),
-    /** Vertices of the glow: the only ones besides the substrate without an exact tint. */
+    val parts: IntArray = IntArray(7) { indices.size },
+    /** Vertices of the glow and the halo: the only ones besides the substrate without an exact tint. */
     val glowVertices: IntRange = IntRange.EMPTY,
+    val haloVertices: IntRange = IntRange.EMPTY,
+    /**
+     * Light sources for the vegetation (phase 4, SDD §5.2): per LED x, d (board) and the height of its light centre.
+     * Project with the depth model: s = VP0.y / d, screen = VP0 + ((x, h) − VP0)·s + round((1 − s)·Δ).
+     */
+    val ledPositions: FloatArray = FloatArray(0),
 ) {
     val frontIndexStart get() = parts[FRONT]
 
@@ -1115,6 +1153,7 @@ class PcbGeometry(
         const val FRONT = 2
         const val LED_ON = 3
         const val LED_OFF = 4
-        const val END = 5
+        const val HALO = 5
+        const val END = 6
     }
 }

@@ -17,7 +17,11 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
     ).also { if (!it.isCompiled) throw GdxRuntimeException("pcb shader: " + it.log) }
     private val projection = Matrix4()
     private var mesh: Mesh? = null
-    private var parts = IntArray(6)
+    private var parts = IntArray(7)
+
+    /** Light sources for the vegetation (phase 4): x, d, h per LED. */
+    var ledPositions = FloatArray(0)
+        private set
     private var artW = 0
     private var artH = 0
 
@@ -44,6 +48,7 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
         }
         layerPads = g.layerPads
         parts = g.parts
+        ledPositions = g.ledPositions
         Gdx.app.log("KETTEN", "PCB ${w}x$h: ${g.vertices.size / PcbGenerator.FLOATS_PER_VERTEX} vertices")
     }
 
@@ -65,8 +70,15 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
     /** Bodies in front of plant layer 2 and the LEDs (on or off): drawn after that layer (phase 4). */
     fun drawFront(deltaX: Float, deltaY: Float, leds: Boolean) {
         drawRange(deltaX, deltaY, parts[PcbGeometry.FRONT], parts[PcbGeometry.LED_ON] - parts[PcbGeometry.FRONT])
-        if (leds) drawRange(deltaX, deltaY, parts[PcbGeometry.LED_ON], parts[PcbGeometry.LED_OFF] - parts[PcbGeometry.LED_ON])
-        else drawRange(deltaX, deltaY, parts[PcbGeometry.LED_OFF], parts[PcbGeometry.END] - parts[PcbGeometry.LED_OFF])
+        if (leds) {
+            drawRange(deltaX, deltaY, parts[PcbGeometry.LED_ON], parts[PcbGeometry.LED_OFF] - parts[PcbGeometry.LED_ON])
+            Gdx.gl.glEnable(GL20.GL_BLEND)
+            Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE)
+            drawRange(deltaX, deltaY, parts[PcbGeometry.HALO], parts[PcbGeometry.END] - parts[PcbGeometry.HALO], blend = true)
+            Gdx.gl.glDisable(GL20.GL_BLEND)
+        } else {
+            drawRange(deltaX, deltaY, parts[PcbGeometry.LED_OFF], parts[PcbGeometry.HALO] - parts[PcbGeometry.LED_OFF])
+        }
     }
 
     private fun drawRange(deltaX: Float, deltaY: Float, offset: Int, count: Int, blend: Boolean = false) {

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.17 |
+| **Versie** | 3.18 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -306,7 +306,11 @@ Inhoud, getekend van achter naar voren:
 - **Vias en through-hole pads:** een annular ring met een zwart boorgat. Wordt een ring op het scherm te klein, dan wordt het een koperen stip.
 - **Componenten met relief:** behuizingen als blokken en cilinders met hoogte. Een punt op hoogte `h` projecteert op `y = VP0.y + (h − VP0.y)·s`; het anker `(x, h)` beweegt dus met het dieptemodel mee. IC's (SOIC, QFP, SOT-23) zijn donker epoxy met een lichtere rand, een zwart voorvlak en pootjes in tint 3. Weerstanden en condensatoren 0805 hebben eindkappen in tint 3. Elco's zijn blikjes (SMD op een voetje, radiaal staand) met een min-markering. Pinheaders hebben een zwarte drager met pinnen in tint 4: het hoogste reliëf. Ze worden getekend van ver naar dichtbij, gemeten vanaf het oog op `(VP0.x, hoogte VP0.y, d = 0)`.
 - **Verdeling in een V:** drie rijen blikvangers, altijd bestukt. Vooraan (`z` 1.12–1.45) over de volle breedte, daarachter (`z` 1.55–1.9) smaller, en achteraan (`z` 1.95–2.3) een paar kleine bij het midden. Van de overige footprints wordt binnen een V die smaller wordt met de afstand een afnemend deel bestukt. Voorbij `z = 2.5`, of als een component op het scherm smaller is dan 4 art-pixels, blijft de footprint leeg.
-- **Twee LED's:** 3 mm through-hole, links en rechts vooraan (`z` 1.2–1.3, ongeveer 0.7 van de halve schermbreedte vanaf het midden), met een ronde anode-pad, een vierkante kathode-pad en een silk-cirkel met de platte kant aan de kathodezijde. Brandend: koepel in tint 5, zijkant in tint 4 en een gloed op de printplaat (intensiteit 0.4 in het midden, lineair naar 0 op 26 eenheden). Die gloed wordt opgeteld bij wat eronder ligt, zodat sporen en pads in de buurt oplichten. Uit: zijkant in tint 2, koepel in tint 3, zonder gloed. Beide toestanden zitten in de mesh; de renderer kiest met `leds_enabled`. Ze zijn statisch en kosten dus geen extra frames.
+- **Twee LED's:** 3 mm through-hole, links en rechts vooraan (`z` 1.2–1.3, ongeveer 0.7 van de halve schermbreedte vanaf het midden), met een ronde anode-pad, een vierkante kathode-pad en een silk-cirkel met de platte kant aan de kathodezijde. Brandend is de hele lens wit (tint 5) en vangt de flens het licht (tint 4). Het licht bestaat dan uit twee delen, die allebei opgeteld worden bij wat eronder ligt (`GL_ONE, GL_ONE`):
+  - een gloed op de printplaat: intensiteit 0.5 in het midden, lineair naar 0 op 34 eenheden, zodat sporen en pads in de buurt oplichten;
+  - een lichtkrans in de lucht rond de lens: een staande schijf, 0.45 in het midden, straal 14 eenheden.
+
+  Uit: lens in tint 2, koepel in tint 3, zonder licht. Beide toestanden zitten in de mesh; de renderer kiest met `leds_enabled`. Ze zijn statisch en kosten dus geen extra frames. `PcbGeometry.ledPositions` geeft per LED `x`, `d` en de hoogte van het lichtpunt (10 eenheden), voor het licht op de planten (§6).
 - **Volgorde met de planten:** behuizingen vóór de plantrij van laag 2 staan in een apart deel van de mesh (`frontIndexStart`). Fase 4 tekent dat deel na laag 2, zodat planten van laag 2 er niet overheen vallen.
 
 In deze tekst is 1 eenheid gelijk aan `artW / 540`, dus 1 art-pixel op een 1080 brede telefoon bij `pixelSize` 2. `shaders/pcb.vert` rekent `floor((1 − s)·Δ + 0.5)`, precies zoals `DepthModel.displacement`. Per laag legt de generator een rij pads op `s_i`; hun posities (`layerPads`) zijn de plantvoeten van fase 4. Sporen en silkscreen: tint 2 dichtbij, tint 1 in de verte. Pads en vias: een tint hoger. Boorgaten: 0. De printplaat-seed is vast; per bioom volgt in fase 7.
@@ -391,6 +395,7 @@ v_i = b_i + (1 − b_i) · smoothstep(p_i)        // smoothstep(p) = p²(3 − 2
 - De vertex-shader berekent `f = clamp((v_i − t0)/(t1 − t0), 0, 1)`. Het segment loopt van `a_start` tot `mix(a_start, a_end, f)`; bij `f = 0` is het ontaard en dus onzichtbaar. Bladeren schalen met `smoothstep(f)`.
 - Uniforms per laag: `v_i`, de verplaatsing `(1 − s_i)·Δ`, de windtijd en het seizoen.
 - Intensiteit per laag: laag 1 0.20–0.40, laag 2 0.35–0.60, laag 3 0.55–0.85, highlights tot 0.90. Hoger dan 0.90 alleen voor sneeuw, rijp en bliksem.
+- **LED-licht op de planten** (alleen met `leds_enabled`, fase 4): de vegetatie-shader telt bij de intensiteit `0.35 · max(0, 1 − afstand / R)` op. De afstand wordt in art-pixels op het scherm gemeten vanaf het lichtpunt van elke LED: `ledPositions`, geprojecteerd met het dieptemodel en Δ, zodat het licht meeschuift. `R = 0.14 · artW`. Een verlichte plant komt nooit boven 0.85: tint 5 blijft voor de LED zelf, en het licht mag de planten niet wegbranden. Planten vóór een LED bedekken die gewoon, en worden dan als silhouet tegen het licht verlicht. Render-test: een frame met en zonder LED's; het verschil in de vegetatie ligt binnen `R` van de LED's.
 
 **Biomen (parametersets van dezelfde generator)**
 
@@ -609,7 +614,7 @@ Werk per fase. Lever aan het einde van elke fase: geslaagde tests, render-export
 | 1. Skelet en toestel | bestaand skelet uitbouwen (§2); wallpaper-service draait op het toestel; zwart scherm met HUD-tekst en live batterij; desktop-preview start; rendering op aanvraag werkt | REQ-10, REQ-16 |
 | 2. Pipeline | Intensiteit-FBO, palet-pass, `pixelSize`, frame-export en controlescript | REQ-01, -02, -03, -25 (met testfiguren) |
 | 3. Printplaat en diepte | Procedurele PCB, `DepthModel`, launcher-swipe | REQ-11, -12 (swipe) |
-| 4. Vegetatie, één bioom | `LOW_VEGETATION`: generator, twee seeds, mesh-shader, vrije zones, HUD-blok met posities | REQ-04 t/m -07 |
+| 4. Vegetatie, één bioom | `LOW_VEGETATION`: generator, twee seeds, mesh-shader, vrije zones, HUD-blok met posities, LED-licht op de planten (§6) | REQ-04 t/m -07 |
 | 5. Tijd en seizoen | Dagcyclus en dimming, seizoenen, wind, deeltjes | REQ-08, -09, -13 |
 | 6. Instellingen en preview | `SettingsActivity`, voorrangsregels, `PREVIEW`-label, vergrendelscherm, "Over KETTEN" | REQ-23, -24, -33 |
 | 7. Overige biomen | Jungle, Loofbos, Dennenbos, Microbiologie | REQ-01, -06, -25 over de volledige matrix |

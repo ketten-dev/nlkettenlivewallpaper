@@ -51,7 +51,7 @@ class PcbGeneratorTest {
         val allowed = (0..4).map { Palette.tint(it) }.toSet()
         val allowedAll = (0..5).map { Palette.tint(it) }.toSet()
         for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) {
-            if (i / f in g.glowVertices) continue
+            if (i / f in g.glowVertices || i / f in g.haloVertices) continue
             assertTrue(g.vertices[i + 5] in allowedAll)
         }
         // Tint 5 (Rijpwit) is used sparingly: only the lit LEDs.
@@ -89,8 +89,13 @@ class PcbGeneratorTest {
         val p = g.parts
         assertTrue(p[PcbGeometry.BACK] > p[PcbGeometry.GLOW], "no glow")
         assertTrue(p[PcbGeometry.LED_OFF] > p[PcbGeometry.LED_ON], "no lit LEDs")
-        assertTrue(p[PcbGeometry.END] > p[PcbGeometry.LED_OFF], "no unlit LEDs")
-        assertEquals(p[PcbGeometry.LED_OFF] - p[PcbGeometry.LED_ON], p[PcbGeometry.END] - p[PcbGeometry.LED_OFF])
+        assertTrue(p[PcbGeometry.HALO] > p[PcbGeometry.LED_OFF], "no unlit LEDs")
+        assertTrue(p[PcbGeometry.END] > p[PcbGeometry.HALO], "no halo")
+        assertEquals(p[PcbGeometry.LED_OFF] - p[PcbGeometry.LED_ON], p[PcbGeometry.HALO] - p[PcbGeometry.LED_OFF])
+        // Two light sources for the plants of phase 4, left and right of the centre.
+        assertEquals(6, g.ledPositions.size)
+        assertTrue(g.ledPositions[0] < 270f && g.ledPositions[3] > 270f)
+        assertTrue(g.haloVertices.all { g.vertices[it * f + 5] <= PcbGenerator.LED_HALO })
         assertEquals(g.indices.size, p[PcbGeometry.END])
         // Two glows: centre at LED_GLOW, the rim at 0, never more than the glow intensity.
         val centres = g.glowVertices.count { g.vertices[it * f + 5] == PcbGenerator.LED_GLOW }
