@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.6 |
+| **Versie** | 3.7 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -481,7 +481,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 - **16 KB-pagina's:** de native libraries (LibGDX, FreeType) moeten 16 KB-pagina-uitlijning ondersteunen. Gebruik een LibGDX-versie waarvan de natives dat doen en controleer het met de APK Analyzer of de lint-check in Android Studio (REQ-26).
 - **Edge-to-edge:** `SettingsActivity` tekent edge-to-edge en verwerkt de systeem-insets (verplicht bij recente `targetSdk`).
 - **Talen:** Engels in `res/values/` (standaard en terugval voor alle andere talen) en Nederlands in `res/values-nl/`. Geen hardcoded UI-teksten. Voeg `android:localeConfig` toe (`res/xml/locales_config.xml`), zodat gebruikers vanaf Android 13 per app een taal kunnen kiezen.
-- **Iconen:** adaptive launcher-icoon (`mipmap-anydpi-v26`) en een wallpaper-thumbnail voor de wallpaperkiezer, beide afgeleid van het logo.
+- **Iconen:** de bestanden staan klaar in `docs/brand/` (gemaakt met `tools/make_icon.py`; niet zelf hertekenen). Kopieer `docs/brand/mipmap-<dichtheid>/ic_launcher_foreground.png` en `ic_launcher_monochrome.png` naar `android/res/mipmap-<dichtheid>/`. Maak `mipmap-anydpi-v26/ic_launcher.xml` en `ic_launcher_round.xml` met `<background>` = kleur `#000000`, `<foreground>` = `@mipmap/ic_launcher_foreground` en `<monochrome>` = `@mipmap/ic_launcher_monochrome`. De wallpaper-thumbnail voor de wallpaperkiezer is een render-export van de app zelf (bioom `LOW_VEGETATION`, g = 0.8, avond).
 - **Privacy:** de enige gegevens die de app verstuurt, zijn coördinaten (2 decimalen) naar MET Norway en, bij een ingevulde plaatsnaam, die plaatsnaam naar de geocoder van het toestel. Dat gebeurt alleen bij live weer met toestemming. Er wordt niets anders verzameld of gedeeld. Houd dit in lijn met de privacyverklaring en het Data safety-formulier; meld in `docs/DECISIONS.md` als er iets aan verandert.
 
 ---

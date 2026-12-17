@@ -18,7 +18,7 @@ Regels van Google die je anders een afwijzing opleveren:
 
 | Veld | Bestand | Status |
 |---|---|---|
-| App-icoon 512×512 | `app-icon-512.png` | **Herzien:** bevat roze, en dat valt buiten het nieuwe groene palet |
+| App-icoon 512×512 | `app-icon-512.png` | **Nieuw:** de kettingschakel van ketten.nl als groene pixel art (`tools/make_icon.py`) |
 | Feature graphic 1024×500 | *(nieuw maken)* | De oude toonde "3D ASCII" en is verwijderd |
 | Telefoonscreenshots (min. 2, liefst 4–6) | *(nieuw maken)* | Uit de desktop-export van de agent: ochtend/avond, twee biomen, sneeuw of regen, instellingenscherm |
 | Ontwikkelaarsicoon / -header | `developer-icon-512.png`, `developer-header-4096x2304.jpg` | Blijven |
