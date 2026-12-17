@@ -32,6 +32,8 @@ data class VegetationParams(
     val traceEnds: List<Float> = emptyList(),
     /** Season of the day (SDD §6.4): leaf density, buds, autumn colour, winter frost. */
     val season: Season = Season.SUMMER,
+    /** Free zone at the top as a fraction of the height: 48 dp or the display cutout (SDD §5.3). */
+    val topMargin: Float = VegetationGenerator.TOP_MARGIN,
 )
 
 /** Vertices and indices of one draw call; under 65 536 vertices, so short indices work on GLES 2. */
@@ -177,7 +179,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
         val zy0 = block[1] - my
         val zx1 = block[2] + mx
         val zy1 = block[3] + my
-        val top = h * (1f - TOP_MARGIN) - my
+        val top = h * (1f - p.topMargin) - my
 
         /** Plant feet: pads of this layer on the screen. */
         val feet: FloatArray = p.layerPads[li].map { vpx + (it - vpx) * s }.sorted().toFloatArray()

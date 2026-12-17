@@ -47,6 +47,13 @@ data class FrameSpec(
     val particles: Boolean = true,
     /** Render tests: name of a frame with another wind time whose PCB area must be identical (REQ-13). */
     val windOf: String? = null,
+    /** Settings of phase 6: contact line, lock screen, PREVIEW label (preview time = the frame's time). */
+    val contact: String = "",
+    val locked: Boolean = false,
+    val hudOnLockscreen: Boolean = false,
+    val preview: Boolean = false,
+    /** Render tests: name of a frame whose logo and subtitle must be identical (REQ-24: layout does not jump). */
+    val hudTopOf: String? = null,
 ) {
     companion object {
         /** Corners of the motion range: horizonX, horizonY, swipe. */
@@ -81,6 +88,10 @@ data class FrameSpec(
                 val calm = "wind-a-${w}x$h"
                 frames += FrameSpec(calm, w, h, 2, particles = false, windTime = 0f)
                 frames += FrameSpec("wind-b-${w}x$h", w, h, 2, particles = false, windTime = 1.7f, windOf = calm)
+                // REQ-23 and REQ-24: PREVIEW label and contact line; on the lock screen the clock goes, the rest stays.
+                val open = "hud-open-${w}x$h"
+                frames += FrameSpec(open, w, h, 2, particles = false, wind = false, contact = "info@ketten.nl", preview = true)
+                frames += FrameSpec("hud-locked-${w}x$h", w, h, 2, particles = false, wind = false, contact = "info@ketten.nl", preview = true, locked = true, hudTopOf = open)
                 // REQ-05 and REQ-02: vegetation grows with g; at g = 0 only the base, black above it.
                 for (g in listOf(0f, 0.5f, 1f)) {
                     frames += FrameSpec("growth-g${(g * 100).toInt()}-${w}x$h", w, h, 2, growth = g, hudHidden = true, coverageGroup = "growth-${w}x$h")
@@ -130,6 +141,10 @@ data class FrameSpec(
                     wind = child.getBoolean("wind", true),
                     windTime = child.getFloat("windTime", 0f),
                     particles = child.getBoolean("particles", true),
+                    contact = child.getString("contact", ""),
+                    locked = child.getBoolean("locked", false),
+                    hudOnLockscreen = child.getBoolean("hudOnLockscreen", false),
+                    preview = child.getBoolean("preview", false),
                 )
                 child = child.next
                 i++

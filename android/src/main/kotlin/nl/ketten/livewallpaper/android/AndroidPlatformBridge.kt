@@ -5,13 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.app.KeyguardManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.badlogic.gdx.Gdx
-import nl.ketten.livewallpaper.AmberHangers
+import nl.ketten.livewallpaper.WallpaperSettings
 import nl.ketten.livewallpaper.PlatformBridge
 import nl.ketten.livewallpaper.WallpaperEvents
 
@@ -46,7 +48,31 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         handler.postDelayed(frame, delayMs)
     }
 
-    override fun amberHangers(): AmberHangers = Settings.amberHangers(context)
+    override fun settings(): WallpaperSettings = Settings.read(context)
+
+    override fun keyguardLocked(): Boolean =
+        (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+
+    /** Lowest edge of the top cutout (API 29+: Display.getCutout); 0 without one. */
+    override fun cutoutTopPx(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
+        val dm = context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+        val cutout = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.cutout ?: return 0
+        return cutout.boundingRects.filter { it.top <= 0 }.maxOfOrNull { it.bottom } ?: 0
+    }
+
+    /**
+     * SDD §3.3: settings take effect at once. Held as a field: SharedPreferences keeps listeners weakly.
+     * The settings screen runs in the same process, so every change arrives here.
+     */
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> events?.settingsChanged() }
+
+    /** Unlocking (SDD §5.4): the clock comes back. Locking shows up as hidden → visible, see setVisible. */
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            events?.lockChanged()
+        }
+    }
 
     override fun languageCode(): String = context.resources.configuration.locales[0].language
 
@@ -84,6 +110,9 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
             addAction(Intent.ACTION_DATE_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         })
+        register(unlockReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
+        // Settings changed while hidden are read on becoming visible; while visible they arrive here at once.
+        Settings.prefs(context).registerOnSharedPreferenceChangeListener(prefsListener)
         registered = true
         e.timeChanged() // the minute may have changed while hidden
         Log.i(TAG, "event sources started")
@@ -93,6 +122,8 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         if (!registered) return
         context.unregisterReceiver(batteryReceiver)
         context.unregisterReceiver(timeReceiver)
+        context.unregisterReceiver(unlockReceiver)
+        Settings.prefs(context).unregisterOnSharedPreferenceChangeListener(prefsListener)
         registered = false
         Log.i(TAG, "event sources stopped")
     }

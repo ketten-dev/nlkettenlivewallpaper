@@ -20,8 +20,14 @@ interface PlatformBridge {
         if (!frameTask.isScheduled) com.badlogic.gdx.utils.Timer.schedule(frameTask, delayMs / 1000f)
     }
 
-    /** The amber charms setting; read again each time the wallpaper becomes visible. */
-    fun amberHangers(): AmberHangers = AmberHangers.FEW
+    /** The user's settings (SDD §3.3). Read at start and after every [WallpaperEvents.settingsChanged]. */
+    fun settings(): WallpaperSettings = WallpaperSettings()
+
+    /** True while the keyguard (lock screen) is up (SDD §5.4). */
+    fun keyguardLocked(): Boolean = false
+
+    /** Lowest edge of the display cutout at the top, in screen px; 0 = none (SDD §5.3, free zone 2). */
+    fun cutoutTopPx(): Int = 0
 }
 
 /** One reused timer task for [PlatformBridge.requestFrameIn]: no allocation per frame. */
@@ -41,4 +47,10 @@ interface WallpaperEvents {
 
     /** The wallpaper became visible or hidden. Hidden means 0 fps (REQ-16). */
     fun visibilityChanged(visible: Boolean)
+
+    /** A setting changed (SDD §3.3: applied at once). */
+    fun settingsChanged() {}
+
+    /** The keyguard came up or went away (SDD §5.4). */
+    fun lockChanged() {}
 }

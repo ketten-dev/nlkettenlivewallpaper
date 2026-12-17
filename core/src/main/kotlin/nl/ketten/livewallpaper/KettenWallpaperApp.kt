@@ -76,6 +76,45 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     /** Hanging amber charms (setting `amber_hangers`). */
     var amberHangers = AmberHangers.FEW
 
+    /** Optional line under the battery (setting `contact_text`). */
+    var contactText = ""
+
+    /** Show time, date and battery on the lock screen too (setting `hud_on_lockscreen`, SDD §5.4). */
+    var hudOnLockscreen = false
+
+    /** True while the keyguard is up; the desktop toggles it with a key. */
+    var locked = false
+
+    /** Preview overrides (settings `preview_time`, `preview_date`): minutes and day of the year, null = live. */
+    var previewTime: Int? = null
+    var previewDate: Int? = null
+
+    /** Lowest edge of the display cutout at the top, screen px (free zone 2). */
+    var cutoutTopPx = 0
+
+    /** The settings as last applied, to see what changed. */
+    private var applied: WallpaperSettings? = null
+
+    /** Takes over the user's settings (SDD §3.3). GL thread. Returns true if the scene must be set up again. */
+    fun applySettings(s: WallpaperSettings): Boolean {
+        val prev = applied
+        applied = s
+        pixelSizeOverride = s.pixelSize
+        hudPosition = s.hudPosition
+        ledsOn = s.ledsEnabled
+        windEnabled = s.windEnabled
+        particlesEnabled = s.particlesEnabled
+        nightDim = s.nightDim
+        seasonOverride = s.seasonMode
+        amberHangers = s.amberHangers
+        maxFps = s.maxFps
+        contactText = s.contactText
+        hudOnLockscreen = s.hudOnLockscreen
+        previewTime = s.previewTime
+        previewDate = s.previewDate
+        return prev == null || prev.pixelSize != s.pixelSize || prev.hudPosition != s.hudPosition || prev.amberHangers != s.amberHangers
+    }
+
     private var pipeline: RenderPipeline? = null
     private var screenWidth = 0
     private var screenHeight = 0
@@ -90,7 +129,9 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         }
         screenWidth = Gdx.graphics.backBufferWidth
         screenHeight = Gdx.graphics.backBufferHeight
-        amberHangers = platform.amberHangers()
+        applySettings(platform.settings().sanitized())
+        locked = platform.keyguardLocked()
+        cutoutTopPx = platform.cutoutTopPx()
         configure(screenWidth, screenHeight)
         refreshTexts()
         platform.attach(this)
@@ -143,7 +184,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     }
 
     /** Apply changed overrides (desktop keys). GL thread. */
-    fun settingsChanged() {
+    fun overridesChanged() {
         configure(screenWidth, screenHeight)
         refreshTexts()
         Gdx.graphics.requestRendering()
@@ -187,7 +228,9 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val p = pipeline ?: return
         p.testPattern = testPattern
         p.drawHud = !hudHidden
-        p.configure(w, h, pixelSize(), hudPosition, amberHangers)
+        // Free zone 2 (SDD §5.3): at least the top 48 dp (0.055h), more below a deep cutout.
+        val cutout = if (h > 0 && w == screenWidth && h == screenHeight) cutoutTopPx / h.toFloat() + 0.01f else 0f
+        p.configure(w, h, pixelSize(), hudPosition, amberHangers, maxOf(VegetationGenerator.TOP_MARGIN, cutout))
     }
 
     // ---- WallpaperEvents: may arrive on any thread ----
@@ -210,16 +253,34 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         this.visible = visible
         if (visible) {
             Gdx.app.log(TAG, "visible; frames rendered while hidden: ${framesRendered - framesAtHide}")
-            val amber = platform.amberHangers()
+            val s = platform.settings().sanitized()
+            val lock = platform.keyguardLocked()
             onGlThread {
-                // A changed setting regenerates the vegetation (same day, same seed otherwise).
-                if (amber != amberHangers) { amberHangers = amber; configure(screenWidth, screenHeight) }
+                // A changed setting regenerates what depends on it (same day, same seed otherwise).
+                if (applySettings(s)) configure(screenWidth, screenHeight)
+                locked = lock
                 lastFrameNanos = 0L
                 refreshTexts()
             }
         } else {
             framesAtHide = framesRendered
             Gdx.app.log(TAG, "hidden; rendering stops")
+        }
+    }
+
+    override fun settingsChanged() {
+        val s = platform.settings().sanitized()
+        onGlThread {
+            if (applySettings(s)) configure(screenWidth, screenHeight)
+            refreshTexts()
+        }
+    }
+
+    override fun lockChanged() {
+        val lock = platform.keyguardLocked()
+        onGlThread {
+            locked = lock
+            refreshTexts()
         }
     }
 
@@ -246,7 +307,8 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     }
 
     private fun refreshTexts() {
-        val now = fixedTime ?: LocalDateTime.now()
+        val preview = WallpaperSettings(previewTime = previewTime, previewDate = previewDate)
+        val now = preview.effectiveNow(fixedTime ?: LocalDateTime.now())
         growth = growthOverride ?: GrowthClock.growth(now)
         dayKey = GrowthClock.dayKey(now)
         timeMode = SceneClock.timeMode(now.toLocalTime())
@@ -256,10 +318,14 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
             it.setScene(SceneClock.daylight(timeMode, nightDim), season, timeMode)
             it.setDay(dayKey)
         }
+        // Lock screen (SDD §5.4): Android shows its own clock there; logo and subtitle stay, nothing jumps.
+        val clock = !locked || hudOnLockscreen
         pipeline?.hud?.setTexts(
-            HudFormat.time(now.toLocalTime()),
-            HudFormat.date(now.toLocalDate(), platform.languageCode()),
-            HudFormat.battery(batteryPercent)
+            if (clock) HudFormat.time(now.toLocalTime()) else "",
+            if (clock) HudFormat.date(now.toLocalDate(), platform.languageCode()) else "",
+            if (clock) HudFormat.battery(batteryPercent) else "",
+            if (clock) contactText else "",
+            preview.previewActive,
         )
     }
 

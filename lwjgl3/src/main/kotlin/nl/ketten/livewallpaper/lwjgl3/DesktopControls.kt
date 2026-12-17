@@ -6,6 +6,7 @@ import com.badlogic.gdx.InputAdapter
 import com.badlogic.gdx.graphics.PixmapIO
 import nl.ketten.livewallpaper.HudPosition
 import nl.ketten.livewallpaper.KettenWallpaperApp
+import nl.ketten.livewallpaper.Season
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -41,6 +42,20 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
                 app.fixedTime = (app.fixedTime ?: LocalDateTime.now()).plusDays(if (shift()) -1 else 1)
                 log("date ${app.fixedTime}")
             }
+            Input.Keys.S -> {
+                // AUTO → spring → summer → autumn → winter → AUTO
+                val all = Season.values()
+                app.seasonOverride = app.seasonOverride?.let { if (it.ordinal + 1 < all.size) all[it.ordinal + 1] else null } ?: all[0]
+                log("season ${app.seasonOverride ?: "AUTO"}")
+            }
+            Input.Keys.I -> {
+                app.windEnabled = !app.windEnabled
+                log("wind ${if (app.windEnabled) "on" else "off"}")
+            }
+            Input.Keys.L -> {
+                app.locked = !app.locked
+                log("lock screen ${if (app.locked) "on" else "off"}")
+            }
             Input.Keys.E -> {
                 app.ledsOn = !app.ledsOn
                 log("LEDs ${if (app.ledsOn) "on" else "off"}")
@@ -58,7 +73,7 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
             Input.Keys.UP -> tilt(0f, 0.25f)
             else -> return false
         }
-        app.settingsChanged()
+        app.overridesChanged()
         return true
     }
 

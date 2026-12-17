@@ -181,6 +181,43 @@ object RenderChecks {
         return failures
     }
 
+    /**
+     * REQ-23 / REQ-24: [open] shows the clock, the PREVIEW label and the contact line; [locked] hides the clock lines.
+     * The logo, the subtitle and the PREVIEW label stay where they are (no jump), and the clock area did change.
+     */
+    fun compareHudTop(open: Pixmap, locked: Pixmap, spec: FrameSpec): List<String> {
+        val failures = ArrayList<String>()
+        val c = spec.hud.center
+        // Bottom-up pixmaps: a fraction f of the height from the top is row (1 − f)·h.
+        fun rows(fromTop: Float, toTop: Float) = ((1f - toTop) * spec.height).toInt() until ((1f - fromTop) * spec.height).toInt()
+        val x0 = (0.2f * spec.width).toInt()
+        val x1 = (0.8f * spec.width).toInt()
+        // Compare the lit shapes (text, logo), not the soft glow: the glow of the hidden clock lines spreads a few
+        // levels into the rest of the block, but nothing may move.
+        fun lit(pm: Pixmap, x: Int, y: Int) = (pm.getPixel(x, y) ushr 16) and 0xFF > 0x60
+        fun diff(r: IntRange): Int {
+            var n = 0
+            for (y in r) for (x in x0 until x1) if (lit(open, x, y) != lit(locked, x, y)) n++
+            return n
+        }
+        // Logo and subtitle: from the top of the block down to 0.02h above its centre.
+        val top = diff(rows(1f - (c + 0.13f), 1f - (c + 0.02f)))
+        val clock = diff(rows(1f - (c + 0.01f), 1f - (c - 0.09f)))
+        val label = diff(rows(1f - (c - 0.116f), 1f - (c - 0.13f)))
+        if (top > 0) failures += "REQ-24: $top pixels of logo and subtitle moved on the lock screen"
+        if (label > 0) failures += "REQ-23: the PREVIEW label changed on the lock screen ($label pixels)"
+        if (clock == 0) failures += "REQ-24: the clock did not disappear on the lock screen"
+        if (brightPixels(open, rows(1f - (c - 0.116f), 1f - (c - 0.13f)), x0, x1) < 20) failures += "REQ-23: no PREVIEW label"
+        return failures
+    }
+
+    /** Pixels whose green channel is clearly lit (text in tint 3 or 4, not the glow around it). */
+    private fun brightPixels(pm: Pixmap, r: IntRange, x0: Int, x1: Int): Int {
+        var n = 0
+        for (y in r) for (x in x0 until x1) if ((pm.getPixel(x, y) ushr 16) and 0xFF > 0x60) n++
+        return n
+    }
+
     fun compareSame(a: Pixmap, b: Pixmap): List<String> {
         if (a.width != b.width || a.height != b.height) return listOf("REQ-07: size differs")
         val pa = a.pixels

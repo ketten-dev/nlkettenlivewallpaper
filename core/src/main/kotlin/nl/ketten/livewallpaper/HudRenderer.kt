@@ -35,6 +35,8 @@ class HudRenderer : Disposable {
     private val time = Line()
     private val date = Line()
     private val battery = Line()
+    private val contact = Line()
+    private val previewLabel = Line()
 
     private var width = 0
     private var height = 0
@@ -47,6 +49,8 @@ class HudRenderer : Disposable {
     private var timeText = ""
     private var dateText = ""
     private var batteryText = ""
+    private var contactText = ""
+    private var preview = false
 
     fun create() {
         logo = loadLogo(LOGO_FILE)
@@ -71,11 +75,17 @@ class HudRenderer : Disposable {
         layout()
     }
 
-    fun setTexts(time: String, date: String, battery: String) {
-        if (time == timeText && date == dateText && battery == batteryText) return
+    /**
+     * Texts of the block. Empty texts are not drawn, but every line keeps its place (the lock screen hides the clock
+     * without the layout jumping, SDD §5.4). [preview]: the small `PREVIEW` label while overrides are set (REQ-23).
+     */
+    fun setTexts(time: String, date: String, battery: String, contact: String = "", preview: Boolean = false) {
+        if (time == timeText && date == dateText && battery == batteryText && contact == contactText && preview == this.preview) return
         timeText = time
         dateText = date
         batteryText = battery
+        contactText = contact
+        this.preview = preview
         layout()
     }
 
@@ -89,6 +99,8 @@ class HudRenderer : Disposable {
         time.draw(batch)
         date.draw(batch)
         battery.draw(batch)
+        contact.draw(batch)
+        previewLabel.draw(batch)
         batch.end()
     }
 
@@ -119,6 +131,8 @@ class HudRenderer : Disposable {
         time.set(fontLarge, timeText, TINT_4, center - 0.005f * h)
         date.set(fontSmall, dateText, TINT_3, center - 0.045f * h)
         battery.set(fontSmall, batteryText, TINT_4, center - 0.080f * h)
+        contact.set(fontSmall, contactText.uppercase(), TINT_3, center - 0.104f * h)
+        previewLabel.set(fontSmall, if (preview) PREVIEW else "", TINT_3, center - 0.123f * h)
     }
 
     /** Silkscreen is drawn on an 8-unit grid: sizes that are a multiple of 8 stay pixel-sharp. */
@@ -230,6 +244,7 @@ class HudRenderer : Disposable {
         /** Logo height limit as a fraction of the screen height: keeps it inside the block and clear of KETTEN. */
         private const val LOGO_MAX_HEIGHT = 0.054f
         private const val SUBTITLE = "— ORGANIC // HARDWARE —"
+        private const val PREVIEW = "PREVIEW"
 
         private val TINT_3 = Color(Palette.tint(3), Palette.tint(3), Palette.tint(3), 1f)
         private val TINT_4 = Color(Palette.tint(4), Palette.tint(4), Palette.tint(4), 1f)
