@@ -27,6 +27,8 @@ data class FrameSpec(
     val horizonY: Float = 0f,
     /** Render tests: name of the neutral frame this one is compared with (REQ-11, REQ-12). */
     val motionOf: String? = null,
+    /** The two LEDs on the PCB. */
+    val leds: Boolean = true,
 ) {
     companion object {
         /** Formats of the render-test matrix (SDD §10). */
@@ -51,6 +53,7 @@ data class FrameSpec(
                 frames += FrameSpec("motion-tiltright-${w}x$h", w, h, 2, horizonX = 1f, motionOf = neutral)
                 frames += FrameSpec("motion-tiltdown-${w}x$h", w, h, 2, horizonY = -1f, motionOf = neutral)
                 frames += FrameSpec("motion-tiltup-${w}x$h", w, h, 2, horizonY = 1f, motionOf = neutral)
+                frames += FrameSpec("ledsoff-${w}x$h", w, h, 2, leds = false, motionOf = neutral)
             }
             return frames
         }
@@ -79,6 +82,7 @@ data class FrameSpec(
                     swipe = child.getFloat("swipe", 0.5f),
                     horizonX = child.getFloat("horizonX", 0f),
                     horizonY = child.getFloat("horizonY", 0f),
+                    leds = child.getBoolean("leds", true),
                 )
                 child = child.next
                 i++

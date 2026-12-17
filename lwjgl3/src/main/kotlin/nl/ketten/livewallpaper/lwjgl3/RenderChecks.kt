@@ -106,7 +106,7 @@ object RenderChecks {
         if (hudDiff > 0) failures += "REQ-11: HUD moved ($hudDiff pixels differ from the neutral frame)"
         var pcbDiff = 0
         for (y in 0 until (PCB_TOP * h).toInt()) for (x in 0 until w) if (!same(x, y)) pcbDiff++
-        if (pcbDiff == 0) failures += "REQ-12: the PCB did not move"
+        if (pcbDiff == 0) failures += "REQ-12: the PCB did not change (expected movement or LEDs off)"
         return failures
     }
 

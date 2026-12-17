@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.16 |
+| **Versie** | 3.17 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -161,6 +161,7 @@ data class WallpaperState(
 | `biome` | enum | `LOW_VEGETATION` | Landschapsstijl |
 | `wind_enabled` | bool | `true` | Windbeweging |
 | `particles_enabled` | bool | `true` | Seizoensdeeltjes (sporen, vuurvliegjes, bladeren, kristallen) |
+| `leds_enabled` | bool | `true` | De twee LED's op de printplaat branden (met gloed) of zijn uit |
 | `gyro_enabled` | bool | `false` | Gyro-perspectief. **Waarschuwing bij aanzetten** (zie onder) |
 | `weather_mode` | `MANUAL`/`LIVE` | `LIVE` | LIVE werkt pas als er coördinaten zijn (§3.4); tot die tijd geldt `weather_manual` |
 | `weather_manual` | enum | `CLEAR` | Weer bij MANUAL, en als terugval bij LIVE |
@@ -225,7 +226,7 @@ De eerste keer dat `SettingsActivity` opent (via het app-icoon of via de wallpap
 | 2 | Schaduwmos | `#2B5843` | Middenlaag, PCB-sporen |
 | 3 | Varenblauwgroen | `#589376` | Voorgrond, datum, subtitel, contactregel |
 | 4 | Sproeigroen | `#A7CFAF` | Highlights, gloeiende sporen, vuurvliegjes, logo, tijd, batterij |
-| 5 | Rijpwit | `#E6F4E9` | Sneeuw, rijp, bliksem, kern van vuurvliegjes. Spaarzaam gebruiken. |
+| 5 | Rijpwit | `#E6F4E9` | Sneeuw, rijp, bliksem, kern van vuurvliegjes, brandende LED. Spaarzaam gebruiken. |
 
 **Elke pixel op het scherm is exact één van deze zes kleuren** (REQ-01).
 
@@ -305,6 +306,7 @@ Inhoud, getekend van achter naar voren:
 - **Vias en through-hole pads:** een annular ring met een zwart boorgat. Wordt een ring op het scherm te klein, dan wordt het een koperen stip.
 - **Componenten met relief:** behuizingen als blokken en cilinders met hoogte. Een punt op hoogte `h` projecteert op `y = VP0.y + (h − VP0.y)·s`; het anker `(x, h)` beweegt dus met het dieptemodel mee. IC's (SOIC, QFP, SOT-23) zijn donker epoxy met een lichtere rand, een zwart voorvlak en pootjes in tint 3. Weerstanden en condensatoren 0805 hebben eindkappen in tint 3. Elco's zijn blikjes (SMD op een voetje, radiaal staand) met een min-markering. Pinheaders hebben een zwarte drager met pinnen in tint 4: het hoogste reliëf. Ze worden getekend van ver naar dichtbij, gemeten vanaf het oog op `(VP0.x, hoogte VP0.y, d = 0)`.
 - **Verdeling in een V:** drie rijen blikvangers, altijd bestukt. Vooraan (`z` 1.12–1.45) over de volle breedte, daarachter (`z` 1.55–1.9) smaller, en achteraan (`z` 1.95–2.3) een paar kleine bij het midden. Van de overige footprints wordt binnen een V die smaller wordt met de afstand een afnemend deel bestukt. Voorbij `z = 2.5`, of als een component op het scherm smaller is dan 4 art-pixels, blijft de footprint leeg.
+- **Twee LED's:** 3 mm through-hole, links en rechts vooraan (`z` 1.2–1.3, ongeveer 0.7 van de halve schermbreedte vanaf het midden), met een ronde anode-pad, een vierkante kathode-pad en een silk-cirkel met de platte kant aan de kathodezijde. Brandend: koepel in tint 5, zijkant in tint 4 en een gloed op de printplaat (intensiteit 0.4 in het midden, lineair naar 0 op 26 eenheden). Die gloed wordt opgeteld bij wat eronder ligt, zodat sporen en pads in de buurt oplichten. Uit: zijkant in tint 2, koepel in tint 3, zonder gloed. Beide toestanden zitten in de mesh; de renderer kiest met `leds_enabled`. Ze zijn statisch en kosten dus geen extra frames.
 - **Volgorde met de planten:** behuizingen vóór de plantrij van laag 2 staan in een apart deel van de mesh (`frontIndexStart`). Fase 4 tekent dat deel na laag 2, zodat planten van laag 2 er niet overheen vallen.
 
 In deze tekst is 1 eenheid gelijk aan `artW / 540`, dus 1 art-pixel op een 1080 brede telefoon bij `pixelSize` 2. `shaders/pcb.vert` rekent `floor((1 − s)·Δ + 0.5)`, precies zoals `DepthModel.displacement`. Per laag legt de generator een rij pads op `s_i`; hun posities (`layerPads`) zijn de plantvoeten van fase 4. Sporen en silkscreen: tint 2 dichtbij, tint 1 in de verte. Pads en vias: een tint hoger. Boorgaten: 0. De printplaat-seed is vast; per bioom volgt in fase 7.
@@ -592,6 +594,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 | `1`–`4` | Vensterformaat: 20:9, 16:9, foldable, tablet |
 | `F` | Screenshot naar PNG (in `build/screenshots/`) |
 | `R` | Testbeeld aan/uit: effen vlakken k/5 en een verloop 0..1 (fase 2) |
+| `E` | LED's aan/uit (`leds_enabled`) |
 
 **Commandline:** `--screenshot <bestand.png>` (bestaat al) rendert één beeld en sluit af. `--export spec.json --out <map>` rendert de frames uit de spec (tijd, datum, bioom, seizoen, weer, HUD-positie, formaat, horizon) naar PNG's en sluit af. Dit voedt de render-tests (§10) en laat de agent zelf beoordelen wat hij gebouwd heeft.
 

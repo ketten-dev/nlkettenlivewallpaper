@@ -36,6 +36,7 @@ class FrameExporter(
             app.homeOffsetChanged(spec.swipe)
             app.horizonX = spec.horizonX
             app.horizonY = spec.horizonY
+            app.ledsOn = spec.leds
             val pixmap = app.renderToPixmap(spec.width, spec.height)
             val p = app.pixelSize()
             PixmapIO.writePNG(Gdx.files.absolute(File(outDir, spec.name + ".png").absolutePath), pixmap, Deflater.BEST_SPEED, true)

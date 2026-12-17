@@ -87,6 +87,9 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         val copper = MeshOut(vpx, vpy)
         val silk = MeshOut(vpx, vpy)
         val pads = MeshOut(vpx, vpy)
+        val glow = MeshOut(vpx, vpy)
+        val ledOn = MeshOut(vpx, vpy)
+        val ledOff = MeshOut(vpx, vpy)
 
         // Clearance grid over the detail region; 0 = free, otherwise the id of what lies there.
         val g = 3f * k
@@ -108,6 +111,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
 
         fun build(): PcbGeometry {
             drawSubstrate()
+            leds()
             repeat(2 + rnd.int(0, 3)) { bus() }
             val layerPads = plantPads()
             placeHeroes()
@@ -409,6 +413,46 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             if (frac > 1.15f - 0.9f * (z - 1f) / (POP_Z_MAX - 1f)) return false
             val p = ((POP_Z_MAX - z) / (POP_Z_MAX - 1.5f)).coerceIn(0f, 1f)
             return rnd.chance(p)
+        }
+
+        /**
+         * Two 3 mm through-hole LEDs, left and right up front (SDD §5.2). Each has an "on" body (bright dome, tint 5
+         * on top) with a glow on the board, and an "off" body; the renderer draws one of the two (setting `leds_enabled`).
+         */
+        fun leds() {
+            for (side in intArrayOf(-1, 1)) {
+                val f = ledFootprint()
+                val z = rnd.range(1.2f, 1.3f)
+                val d = vpy * z
+                val x = vpx + side * rnd.range(0.66f, 0.74f) * 0.5f * w * z
+                if (!tryPlace(f, x, d, hero = false)) continue
+                glow.glowDisc(x, d, LED_GLOW_RADIUS * k, LED_GLOW)
+                for ((mesh, on) in listOf(ledOn to true, ledOff to false)) {
+                    val side3 = if (on) Palette.tint(4) else Palette.tint(2)
+                    val top3 = if (on) Palette.tint(5) else Palette.tint(3)
+                    mesh.solid(cylinder(0f, 0f, 5.2f, 0f, 1.2f, Palette.tint(2), Palette.tint(1), -1f, false).moved(x, d))
+                    mesh.solid(cylinder(0f, 0f, 4.5f, 1.2f, 11f, top3, side3, -1f, false).moved(x, d))
+                    mesh.solid(cylinder(0f, 0f, 3.2f, 11f, 13.5f, top3, top3, -1f, false).moved(x, d))
+                }
+            }
+        }
+
+        /** 3 mm LED: round anode pad, square cathode pad, silk circle with the flat on the cathode side. */
+        fun ledFootprint(): Footprint {
+            val pads = listOf(PadDef(true, false, 3.8f * k, 0f, 2.4f * k, 1.1f * k), PadDef(true, true, -3.8f * k, 0f, 2.4f * k, 1.1f * k))
+            val r = 6.5f * k
+            val silkLines = ArrayList<FloatArray>()
+            val n = 20
+            for (i in 0 until n) {
+                val a0 = 2 * PI * i / n
+                val a1 = 2 * PI * (i + 1) / n
+                if (cos(a0) < -0.8 && cos(a1) < -0.8) continue
+                silkLines += floatArrayOf((r * cos(a0)).toFloat(), (r * sin(a0)).toFloat(), (r * cos(a1)).toFloat(), (r * sin(a1)).toFloat())
+            }
+            val fx = (-0.8f * r)
+            val fd = (r * sqrt(1 - 0.64)).toFloat()
+            silkLines += floatArrayOf(fx, -fd, fx, fd)
+            return Footprint(pads, silkLines, listOf(Pin(3.8f * k, 0f, 2), Pin(-3.8f * k, 0f, 6)), r + 0.5f * k, r + 0.5f * k)
         }
 
         /** Distance from the eye at (VP0.x, height VP0.y, d = 0): painter's order for bodies. */
@@ -730,7 +774,12 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             val front = MeshOut(vpx, vpy)
             bodies.sortWith(compareByDescending<BodyPart> { it.compKey }.thenByDescending { it.partKey })
             for (b in bodies) (if (b.inFront) front else back).solid(b.solid)
-            val layers = listOf(substrate, copper, silk, pads, back, front)
+            // Order matters: see PcbGeometry. The glow lies on the board, under every body.
+            val layers = listOf(substrate, copper, silk, pads, glow, back, front, ledOn, ledOff)
+            val starts = IntArray(layers.size + 1)
+            for (i in layers.indices) starts[i + 1] = starts[i] + layers[i].idx.size
+            val glowFirst = (substrate.v.size + copper.v.size + silk.v.size + pads.v.size) / FLOATS_PER_VERTEX
+            val glowVertices = glowFirst until glowFirst + glow.count
             val vSize = layers.sumOf { it.v.size }
             val iSize = layers.sumOf { it.idx.size }
             val vertexCount = vSize / FLOATS_PER_VERTEX
@@ -748,7 +797,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 vo += lv.size
                 io += li.size
             }
-            return PcbGeometry(v, idx, layerPads, iSize - front.idx.size)
+            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 10), glowVertices)
         }
     }
 
@@ -846,6 +895,22 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             }
             h.removeAt(h.size - 1)
             return h.toIntArray()
+        }
+
+        /** A glow on the board: [intensity] in the centre, falling off linearly to 0 at radius [r]. Drawn additively. */
+        fun glowDisc(x: Float, d: Float, r: Float, intensity: Float) {
+            val n = 24
+            val base = count
+            vert(x, d, sx(x, d), sy(d), intensity)
+            for (i in 0..n) {
+                val a = 2 * PI * i / n
+                val px = x + r * cos(a).toFloat()
+                val pd = d + r * sin(a).toFloat()
+                vert(px, pd, sx(px, pd), sy(pd), 0f)
+            }
+            for (i in 1..n) {
+                idx.add(base); idx.add(base + i); idx.add(base + i + 1)
+            }
         }
 
         fun fan(base: Int, n: Int) {
@@ -1007,6 +1072,10 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         private const val Z_DETAIL = 4f
         private const val MAX_COMPONENT_Z = 2.4f
 
+        /** LED glow on the board: intensity added in the centre, and its radius in size units. */
+        const val LED_GLOW = 0.4f
+        const val LED_GLOW_RADIUS = 26f
+
         /** Beyond this distance no footprint is populated: bodies would be too small to read. */
         private const val POP_Z_MAX = 2.5f
         private const val NEAR_S = 0.33f
@@ -1029,6 +1098,23 @@ class PcbGeometry(
     val vertices: FloatArray,
     val indices: ShortArray,
     val layerPads: Array<FloatArray>,
-    /** Indices from here on are component bodies in front of plant layer 2; phase 4 draws them after that layer. */
-    val frontIndexStart: Int = indices.size,
-)
+    /**
+     * Index offsets of the parts, in draw order: [GLOW] (LED glow, additive, only with LEDs on), [BACK] (bodies behind
+     * plant layer 2), [FRONT] (bodies in front of it; phase 4 draws them after that layer), [LED_ON], [LED_OFF], [END].
+     * Everything before [GLOW] is the board itself.
+     */
+    val parts: IntArray = intArrayOf(indices.size, indices.size, indices.size, indices.size, indices.size, indices.size),
+    /** Vertices of the glow: the only ones besides the substrate without an exact tint. */
+    val glowVertices: IntRange = IntRange.EMPTY,
+) {
+    val frontIndexStart get() = parts[FRONT]
+
+    companion object {
+        const val GLOW = 0
+        const val BACK = 1
+        const val FRONT = 2
+        const val LED_ON = 3
+        const val LED_OFF = 4
+        const val END = 5
+    }
+}

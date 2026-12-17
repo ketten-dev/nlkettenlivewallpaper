@@ -42,6 +42,9 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     var fixedTime: LocalDateTime? = null
     var testPattern = false
 
+    /** The two LEDs on the PCB (setting `leds_enabled`, SDD §3.3; the settings screen follows in phase 6). */
+    var ledsOn = true
+
     private var pipeline: RenderPipeline? = null
     private var screenWidth = 0
     private var screenHeight = 0
@@ -70,7 +73,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     override fun render() {
         framesRendered++
         val p = pipeline ?: return
-        p.renderIntensity(deltaX(p), deltaY(p))
+        p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
         p.renderPalette()
     }
 
@@ -103,7 +106,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val p = pipeline ?: throw IllegalStateException("not created")
         configure(width, height)
         refreshTexts()
-        p.renderIntensity(deltaX(p), deltaY(p))
+        p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
         val target = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
         target.begin()
         p.renderPalette()

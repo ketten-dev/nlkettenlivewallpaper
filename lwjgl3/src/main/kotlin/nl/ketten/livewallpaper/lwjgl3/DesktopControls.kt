@@ -27,6 +27,10 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
                 app.testPattern = !app.testPattern
                 log("test figure ${if (app.testPattern) "on" else "off"}")
             }
+            Input.Keys.E -> {
+                app.ledsOn = !app.ledsOn
+                log("LEDs ${if (app.ledsOn) "on" else "off"}")
+            }
             Input.Keys.NUM_1 -> window(432, 960, "20:9")
             Input.Keys.NUM_2 -> window(450, 800, "16:9")
             Input.Keys.NUM_3 -> window(604, 725, "foldable")

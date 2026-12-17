@@ -49,7 +49,17 @@ class PcbGeneratorTest {
         // Copper, silkscreen and drill holes are exact tints k/5, so they are never dithered (SDD §4.2).
         val g = PcbGenerator().generate(540, 1200)
         val allowed = (0..4).map { Palette.tint(it) }.toSet()
-        for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) assertTrue(g.vertices[i + 5] in allowed)
+        val allowedAll = (0..5).map { Palette.tint(it) }.toSet()
+        for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) {
+            if (i / f in g.glowVertices) continue
+            assertTrue(g.vertices[i + 5] in allowedAll)
+        }
+        // Tint 5 (Rijpwit) is used sparingly: only the lit LEDs.
+        val ledOnVertices = g.indices.copyOfRange(g.parts[PcbGeometry.LED_ON], g.parts[PcbGeometry.LED_OFF]).map { it.toInt() and 0xFFFF }.toSet()
+        for (i in PcbGenerator.SUBSTRATE_VERTICES * f until g.vertices.size step f) {
+            if (g.vertices[i + 5] == Palette.tint(5)) assertTrue(i / f in ledOnVertices, "tint 5 outside the lit LEDs")
+        }
+        assertTrue(allowed.size == 5)
     }
 
     @Test fun drillHolesExist() {
@@ -72,6 +82,20 @@ class PcbGeneratorTest {
         // The eye-catchers stand in front of plant layer 2, so there is a front part to draw after that layer.
         assertTrue(g.frontIndexStart in 1 until g.indices.size)
         assertEquals(0, g.frontIndexStart % 3)
+    }
+
+    @Test fun twoLedsWithGlowAndAnOffState() {
+        val g = PcbGenerator().generate(540, 1200)
+        val p = g.parts
+        assertTrue(p[PcbGeometry.BACK] > p[PcbGeometry.GLOW], "no glow")
+        assertTrue(p[PcbGeometry.LED_OFF] > p[PcbGeometry.LED_ON], "no lit LEDs")
+        assertTrue(p[PcbGeometry.END] > p[PcbGeometry.LED_OFF], "no unlit LEDs")
+        assertEquals(p[PcbGeometry.LED_OFF] - p[PcbGeometry.LED_ON], p[PcbGeometry.END] - p[PcbGeometry.LED_OFF])
+        assertEquals(g.indices.size, p[PcbGeometry.END])
+        // Two glows: centre at LED_GLOW, the rim at 0, never more than the glow intensity.
+        val centres = g.glowVertices.count { g.vertices[it * f + 5] == PcbGenerator.LED_GLOW }
+        assertEquals(2, centres)
+        assertTrue(g.glowVertices.all { g.vertices[it * f + 5] <= PcbGenerator.LED_GLOW })
     }
 
     @Test fun padsForEveryLayer() {
