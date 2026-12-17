@@ -111,7 +111,7 @@ class PcbGeneratorTest {
             assertTrue(pads.size >= 8, "layer $i has ${pads.size} pads")
             assertTrue(pads.toList() == pads.sorted(), "layer $i pads not sorted")
         }
-        val near = g.layerPads[2]
+        val near = g.layerPads[DepthModel.NEAR]
         assertTrue(near.first() < 0.15f * w && near.last() > 0.85f * w)
     }
 }

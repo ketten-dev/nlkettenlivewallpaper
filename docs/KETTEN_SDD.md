@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.22 |
+| **Versie** | 3.23 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -293,6 +293,8 @@ scherm(p0, s) = VP + (p0 − VP) · s        // p0 = positie in het voorvlak
 
 | Element | `s` | Verplaatsing | Wind-amplitude |
 |---|---|---|---|
+| Achtergrond A (diepst, mag achter de HUD) | 0.11 | 0.89 · Δ | 0.4 × basis |
+| Achtergrond B | 0.13 | 0.87 · Δ | 0.5 × basis |
 | Laag 1 (ver) | 0.15 | 0.85 · Δ | 0.6 × basis |
 | Laag 2 (midden) | 0.65 | 0.35 · Δ | 1.1 × basis |
 | Laag 3 (voorgrond) | 0.95 | 0.05 · Δ | 1.6 × basis |
@@ -381,9 +383,13 @@ v_i = b_i + (1 − b_i) · smoothstep(p_i)        // smoothstep(p) = p²(3 − 2
 
 | Laag | start–eind | Permanente basis `b_i` |
 |---|---|---|
-| Laag 1 (ver) | 0.00–0.35 | 0.30 |
+| Achtergrond A | 0.00–0.40 | 0.30 |
+| Achtergrond B | 0.05–0.45 | 0.30 |
+| Laag 1 (ver) | 0.10–0.50 | 0.30 |
 | Laag 2 (midden) | 0.25–0.70 | 0.15 |
 | Laag 3 (voorgrond) | 0.55–1.00 | 0.05 |
+
+**Vijf lagen (v3.23, keuze van de eigenaar):** achter de drie bestaande lagen staan twee extra achtergrondlagen. Samen met laag 1 vormen ze een achtergrond die met de diepte donkerder wordt (intensiteit tot 0.19, 0.32 en 0.44), zodat de lichte voorgrond hard afsteekt, zoals in het originele ontwerp. Alleen achtergrond A blijft onder tint 1 en mag daardoor ook achter de HUD groeien. In de code lopen de lagen van achter naar voren: index 0 = A, 1 = B, 2 = laag 1, 3 = laag 2 (`DepthModel.MIDDLE`), 4 = laag 3 (`DepthModel.NEAR`).
 
 `v_i` is het zichtbare deel van de groei van laag *i* (§6.2). Om 07:00 is er alleen de basis en een kiem op de voorgrond; om 22:00 is alles volgroeid tot de bovenmarge.
 
@@ -417,7 +423,7 @@ v_i = b_i + (1 − b_i) · smoothstep(p_i)        // smoothstep(p) = p²(3 − 2
 - **Diktegroei:** een stam verdikt naarmate de rank erboven langer wordt. Per vertex staan een verdikkingsfactor (de dikte volgens het pijpmodel over de volgroeide rank, gedeeld door de begindikte, tot 2 × `maxR`, met een wortelvoet die onderaan tot 1.7× breder uitloopt) en `tEnd`, het geboortemoment van de laatste scheut erboven. De shader schaalt de breedte van 1 naar die factor tussen de geboorte van de stam (of `b_i` voor de basis) en `tEnd`. Nieuwe scheuten beginnen als dunne top. De vorm van de basis bij `g = 0` blijft elke dag gelijk (REQ-07); alleen de verdikking erna volgt de groei van de dag.
 - **Mozaïek (originele ontwerp):** planten zijn opgebouwd uit tegels van 2 eenheden met een voeg van 1 (eenheid `max(1, round(min(w, 0.5h)/540))` art-px), zoals een LED-matrix. In de voegen valt de intensiteit terug tot 30 %. Het raster schuift mee met de laag. Dunne ranken worden zo stippellijnen.
 - **Amber accenten:** in de mesh een negatieve intensiteit. Hangende bedeltjes onder ranken, een deel van de knoppen en kralen, lichtpunten in de wortels en losse sterretjes (vier armen, groen of amber) bij de randen. LED-licht valt alleen op groen.
-- **Uitvoering na de referentie:** helderder intensiteiten (laag 3 stengel 0.82, bladrand 0.9, stamkern 1.0, stamlijf 0.56 zodat de kern opvalt), zware stammen in laag 3 (`maxR` 6.5), volle achterste lagen (laag 1: acht voeten, 170/380 attractoren, basisdichtheid 0.09; laag 2: zes voeten, 80/330 attractoren, struiken aan de zijkanten), grotere bladeren, meer krullen, lange heldere wortels over de printplaat, en vooraan een open grond: per kant één varen, jonge plantjes in het midden en weinig gras.
+- **Uitvoering na de referentie (v3.23):** voorgrond luchtig en contrastrijk: laag 3 stengel 0.92, bladrand 0.96, stamlijf 0.82, stamkern 1.0, bladkans 0.12, twee zware stammen (`maxR` 6.5) op 15 % en 85 % die bijna recht omhoog groeien en op ongeveer 9 % van de zijkant klimmen; laag 2 luchtig (vier voeten, bladkans 0.15, geen struiken); de achtergrond donker en vol (zie §6.1). De LED's staan op ongeveer 30 % en 70 %, zodat de stammen er buiten staan. De gloed van de palet-pass is een ondergrens in plaats van een optelling. Verder: grotere bladeren, meer krullen, lange heldere wortels over de printplaat, en vooraan een open grond: per kant één varen, jonge plantjes in het midden en weinig gras.
 - **Mesh:** per vertex anchor, target, offset, `t0`, `t1`, intensiteit, windgewicht, verdikkingsfactor, `tEnd` en tegenlicht-respons (13 floats). Per laag in stukken van hooguit 65 000 vertices (short-indices). Ongeveer 130 000 vertices in totaal, 7 MB.
 - **Volgorde:** printplaat en gloed → laag 1 → behuizingen achter laag 2 → laag 2 → behuizingen ervoor, LED's en lichtkrans → laag 3 → HUD.
 - **Generatie:** op een werkthread (`VegetationRenderer`) bij een nieuwe dag, een andere HUD-positie of een ander formaat; 30–80 ms op de desktop. De oude vegetatie blijft staan tot de nieuwe klaar is. Bij een fout: loggen, en alleen printplaat en HUD tonen.
@@ -569,13 +575,13 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 | REQ-02 | Pixels zonder object zijn exact `#000000` (uitgezonderd mist, neerslag en bliksem) | R: CLEAR-frames, gebied boven de vegetatie bij g = 0 volledig zwart |
 | REQ-03 | Art-pixels zijn exact `pixelSize × pixelSize` | R: elk blok van N×N is uniform, voor N = 1..4 |
 | REQ-04 | `g(t)` volgens §6.1 | U: 07:00→0, 14:30→0.5, 22:00→1, 02:30→0.5; continu rond 07:00, 22:00 en middernacht |
-| REQ-05 | Fasering per laag volgens §6.1 | U: `v_i` op grenswaarden; R: zichtbare dekking per laag neemt toe in volgorde 1 → 2 → 3 |
-| REQ-06 | Geen vegetatie in de vrije zones (§5.3), in elke combinatie | R: bij g = 1 met HUD uit is de zone volledig zwart |
+| REQ-05 | Fasering per laag volgens §6.1 | U: `v_i` op grenswaarden; R: zichtbare dekking per laag neemt toe van achter naar voren |
+| REQ-06 | Geen vegetatie in de vrije zones (§5.3), in elke combinatie; alleen achtergrond A (onder tint 1) mag achter de HUD | R: bij g = 1 met HUD uit bevat de zone alleen paletkleur 0 en 1 |
 | REQ-07 | Determinisme: dezelfde invoer geeft hetzelfde beeld; een nieuwe dag geeft andere groei met dezelfde basis | R: twee exports identiek; U: basisgeometrie gelijk voor verschillende `dayKey` |
 | REQ-08 | Seizoen uit de datum, inclusief de grenzen | U: 28-02/01-03, 31-05/01-06, 31-08/01-09, 30-11/01-12, 29-02 |
 | REQ-09 | Tijdmodus volgens §6.6 | U: alle grensminuten |
 | REQ-10 | HUD-formaten: `HH:mm` (24-uurs), `17 MRT 2026` bij Nederlands en `17 MAR 2026` bij andere talen, `BAT 73%` / `BAT --%` | U |
-| REQ-11 | Plantvoet en printplaat verplaatsen gelijk op dezelfde diepte | U: `verplaatsing(s_i)` van voet en PCB-rij gelijk; HUD-verplaatsing = 0 |
+| REQ-11 | Plantvoet en printplaat verplaatsen gelijk op dezelfde diepte | U: `verplaatsing(s_i)` van voet en PCB-rij gelijk; HUD-verplaatsing = 0 (R: in het HUD-blok veranderen alleen pixels van kleur 0 en 1, de bewegende achtergrond A) |
 | REQ-12 | Kantelen en swipen verschuift lagen en printplaat consistent | R: exports met horizon ±1 en swipe 0/1; D: visueel op toestel |
 | REQ-13 | Printplaat en plantvoeten staan stil bij wind | R: twee frames met verschillende windtijd zijn identiek in het PCB-gebied |
 | REQ-14 | Gyro is opt-in; waarschuwing bij aanzetten; sensor alleen actief als de optie aan staat én zichtbaar | D: `adb shell dumpsys sensorservice` met gyro uit, met scherm uit, en met gyro aan |

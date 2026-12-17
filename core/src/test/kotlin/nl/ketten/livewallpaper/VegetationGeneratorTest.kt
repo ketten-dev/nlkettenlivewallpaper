@@ -27,7 +27,7 @@ class VegetationGeneratorTest {
     fun req07Deterministic() {
         val a = VegetationGenerator().generate(params(540, 1200))
         val b = VegetationGenerator().generate(params(540, 1200))
-        for (i in 0..2) {
+        for (i in DepthModel.LAYER_DEPTHS.indices) {
             assertContentEquals(all(a.layers[i]), all(b.layers[i]))
             assertEquals(a.layers[i].chunks.size, b.layers[i].chunks.size)
             for (c in a.layers[i].chunks.indices) assertContentEquals(a.layers[i].chunks[c].indices, b.layers[i].chunks[c].indices)
@@ -39,7 +39,7 @@ class VegetationGeneratorTest {
         val a = VegetationGenerator().generate(params(540, 1200, day = 20261217))
         val b = VegetationGenerator().generate(params(540, 1200, day = 20261218))
         var differs = false
-        for (i in 0..2) {
+        for (i in DepthModel.LAYER_DEPTHS.indices) {
             val la = a.layers[i]
             val lb = b.layers[i]
             assertEquals(la.baseVertices, lb.baseVertices, "layer $i: base size")
@@ -61,7 +61,7 @@ class VegetationGeneratorTest {
         for ((w, h) in listOf(540 to 1200, 1080 to 2400, 906 to 1088, 400 to 640)) for (hud in HudPosition.values()) {
             val g = VegetationGenerator().generate(params(w, h, hud))
             val block = HudLayout.blockBounds(hud, w, h)
-            for (li in 0..2) {
+            for (li in DepthModel.LAYER_DEPTHS.indices) {
                 val s = DepthModel.LAYER_DEPTHS[li]
                 // Largest displacement of this layer, rounded up, plus the 2 art px of SDD §5.3.
                 val mx = ceil((1f - s) * VegetationGenerator.MAX_DX * w) + 1f + VegetationGenerator.ZONE_MARGIN
@@ -73,7 +73,8 @@ class VegetationGeneratorTest {
                     val x = v[i + 2] + v[i + 4] * v[i + 10]
                     val y = v[i + 3] + v[i + 5] * v[i + 10]
                     val inBlock = x > block[0] - mx && x < block[2] + mx && y > block[1] - my && y < block[3] + my
-                    assertFalse(inBlock, "${w}x$h $hud layer $li: vertex ($x, $y) in the HUD zone")
+                    // The deepest layer (below tint 1) may grow behind the HUD.
+                    if (li > 0) assertFalse(inBlock, "${w}x$h $hud layer $li: vertex ($x, $y) in the HUD zone")
                     assertTrue(y <= top + 1f, "${w}x$h $hud layer $li: vertex ($x, $y) in the status bar zone (top $top)")
                     i += f
                 }
@@ -85,8 +86,8 @@ class VegetationGeneratorTest {
     fun meshContract() {
         val p = params(540, 1200)
         val g = VegetationGenerator().generate(p)
-        val ranges = arrayOf(0.25f..0.65f, 0.4f..0.95f, 0.5f..1f)
-        for (li in 0..2) {
+        val ranges = arrayOf(0.1f..0.19f, 0.15f..0.35f, 0.2f..0.45f, 0.35f..0.95f, 0.45f..1f)
+        for (li in DepthModel.LAYER_DEPTHS.indices) {
             val l = g.layers[li]
             assertTrue(l.vertexCount > 1000, "layer $li too empty: ${l.vertexCount}")
             for (c in l.chunks) {
@@ -120,10 +121,10 @@ class VegetationGeneratorTest {
     @Test
     fun trunksThickenAndLedsStayClear() {
         val p = params(540, 1200)
-        val led = listOf(81f, 56f, 16f, 459f, 56f, 16f)
+        val led = listOf(162f, 56f, 16f, 378f, 56f, 16f)
         val g = VegetationGenerator().generate(p.copy(leds = led))
         // Some stems get at least twice as thick by the evening.
-        val v = all(g.layers[2])
+        val v = all(g.layers[DepthModel.NEAR])
         var thick = 0
         var i = 0
         while (i < v.size) { if (v[i + 10] >= 3f) thick++; i += f }
@@ -146,13 +147,13 @@ class VegetationGeneratorTest {
     fun growsUpToTheTopDuringTheDay() {
         val h = 1200
         val g = VegetationGenerator().generate(params(540, h))
-        for (li in 0..2) {
+        for (li in DepthModel.LAYER_DEPTHS.indices) {
             val base = g.layers[li].visibleTop(GrowthClock.LAYER_BASE[li])
             val full = g.layers[li].visibleTop(1f)
             assertTrue(full > base, "layer $li does not grow: base $base, full $full")
         }
         // The near layers frame the screen up to the top margin, as in the original artwork.
-        assertTrue(g.layers[2].visibleTop(1f) > 0.8f * h, "near layer stays low: ${g.layers[2].visibleTop(1f)}")
-        assertTrue(g.layers[1].visibleTop(1f) > 0.8f * h, "middle layer stays low: ${g.layers[1].visibleTop(1f)}")
+        assertTrue(g.layers[DepthModel.NEAR].visibleTop(1f) > 0.8f * h, "near layer stays low: ${g.layers[DepthModel.NEAR].visibleTop(1f)}")
+        assertTrue(g.layers[DepthModel.MIDDLE].visibleTop(1f) > 0.8f * h, "middle layer stays low: ${g.layers[DepthModel.MIDDLE].visibleTop(1f)}")
     }
 }

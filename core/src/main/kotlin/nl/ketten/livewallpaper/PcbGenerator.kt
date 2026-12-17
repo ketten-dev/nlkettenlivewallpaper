@@ -106,8 +106,8 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         val comps = ArrayList<Placed>()
         val bodies = ArrayList<BodyPart>()
 
-        /** Distance of the plant row of layer 2; bodies in front of it are drawn after that layer (phase 4). */
-        val dLayer2 = vpy / DepthModel.LAYER_DEPTHS[1]
+        /** Distance of the plant row of the middle layer; bodies in front of it are drawn after that layer. */
+        val dLayer2 = vpy / DepthModel.LAYER_DEPTHS[DepthModel.MIDDLE]
 
         fun halfVisible(d: Float) = (0.5f * w + margin) * d / vpy
 
@@ -426,7 +426,8 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 val f = ledFootprint()
                 val z = rnd.range(1.2f, 1.3f)
                 val d = vpy * z
-                val x = vpx + side * rnd.range(0.66f, 0.74f) * 0.5f * w * z
+                // At about 30 % and 70 % of the screen: the near trunks stand outside them, as in the original artwork.
+                val x = vpx + side * rnd.range(0.36f, 0.44f) * 0.5f * w * z
                 if (!tryPlace(f, x, d, hero = false)) continue
                 glow.glowDisc(x, d, LED_GLOW_RADIUS * k, LED_GLOW)
                 // Lit: the whole lens is white hot, the flange catches the light. Unlit: dark green plastic.

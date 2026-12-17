@@ -12,10 +12,10 @@ import java.time.LocalDateTime
  *   v_i = b_i + (1 − b_i) · smoothstep(p_i)
  */
 object GrowthClock {
-    /** Per layer (far, middle, near): start and end of its growth in g, and its permanent base b_i. */
-    val LAYER_START = floatArrayOf(0.00f, 0.25f, 0.55f)
-    val LAYER_END = floatArrayOf(0.35f, 0.70f, 1.00f)
-    val LAYER_BASE = floatArrayOf(0.30f, 0.15f, 0.05f)
+    /** Per layer (back to front, see DepthModel): start and end of its growth in g, and its permanent base b_i. */
+    val LAYER_START = floatArrayOf(0.00f, 0.05f, 0.10f, 0.25f, 0.55f)
+    val LAYER_END = floatArrayOf(0.40f, 0.45f, 0.50f, 0.70f, 1.00f)
+    val LAYER_BASE = floatArrayOf(0.30f, 0.30f, 0.30f, 0.15f, 0.05f)
 
     private const val GROW_START = 420f // 07:00
     private const val GROW_END = 1320f // 22:00
@@ -31,7 +31,7 @@ object GrowthClock {
 
     fun growth(time: LocalDateTime): Float = growth(time.hour * 60f + time.minute + time.second / 60f)
 
-    /** v_i: the visible part of the growth of [layer] (0 far, 1 middle, 2 near) at growth [g]. */
+    /** v_i: the visible part of the growth of [layer] (back to front, see DepthModel) at growth [g]. */
     fun layerVisible(g: Float, layer: Int): Float {
         val p = ((g - LAYER_START[layer]) / (LAYER_END[layer] - LAYER_START[layer])).coerceIn(0f, 1f)
         val b = LAYER_BASE[layer]

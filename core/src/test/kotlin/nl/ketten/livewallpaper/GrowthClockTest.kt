@@ -36,25 +36,27 @@ class GrowthClockTest {
 
     @Test
     fun req05LayerPhasing() {
-        for (i in 0..2) {
+        for (i in GrowthClock.LAYER_BASE.indices) {
             assertEquals(GrowthClock.LAYER_BASE[i], GrowthClock.layerVisible(0f, i), 1e-6f)
             assertEquals(GrowthClock.LAYER_BASE[i], GrowthClock.layerVisible(GrowthClock.LAYER_START[i], i), 1e-6f)
             assertEquals(1f, GrowthClock.layerVisible(GrowthClock.LAYER_END[i], i), 1e-6f)
             assertEquals(1f, GrowthClock.layerVisible(1f, i), 1e-6f)
         }
         // Midway through its window a layer has grown half of what is not the base.
-        assertEquals(0.30f + 0.70f * 0.5f, GrowthClock.layerVisible(0.175f, 0), 1e-5f)
+        val mid = 0.5f * (GrowthClock.LAYER_START[0] + GrowthClock.LAYER_END[0])
+        assertEquals(GrowthClock.LAYER_BASE[0] + (1f - GrowthClock.LAYER_BASE[0]) * 0.5f, GrowthClock.layerVisible(mid, 0), 1e-5f)
         // Monotonic in g, and the far layer is always at least as far along as the nearer ones.
         var g = 0f
-        val last = FloatArray(3)
+        val n = GrowthClock.LAYER_BASE.size
+        val last = FloatArray(n)
         while (g <= 1f) {
-            for (i in 0..2) {
+            for (i in GrowthClock.LAYER_BASE.indices) {
                 val v = GrowthClock.layerVisible(g, i)
                 assertTrue(v >= last[i] - 1e-6f)
                 last[i] = v
             }
-            val p = FloatArray(3) { ((GrowthClock.layerVisible(g, it) - GrowthClock.LAYER_BASE[it]) / (1f - GrowthClock.LAYER_BASE[it])) }
-            assertTrue(p[0] >= p[1] - 1e-6f && p[1] >= p[2] - 1e-6f, "order 1 → 2 → 3 broken at g = $g")
+            val p = FloatArray(n) { ((GrowthClock.layerVisible(g, it) - GrowthClock.LAYER_BASE[it]) / (1f - GrowthClock.LAYER_BASE[it])) }
+            for (i in 0 until n - 1) assertTrue(p[i] >= p[i + 1] - 1e-6f, "order back → front broken at g = $g, layer $i")
             g += 0.01f
         }
     }

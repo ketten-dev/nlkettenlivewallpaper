@@ -74,17 +74,19 @@ object RenderChecks {
             }
             if (bad > 0) failures += "REQ-02: $bad non-black pixels above the PCB and the vegetation outside the HUD block, first $first"
             if (spec.hudHidden) {
-                // REQ-06: no vegetation in the HUD block plus a margin of 2 art pixels.
+                // REQ-06: no vegetation in the HUD block plus a margin of 2 art pixels, apart from the deepest layer,
+                // which stays below tint 1: only palette colours 0 and 1 there.
                 val m = 2 * pixelSize
+                val deep = Palette.RGBA[1] ushr 8
                 var z = 0
                 var firstZ = ""
                 for (y in maxOf(0, b[1] - m) until minOf(h, b[3] + m)) for (x in maxOf(0, b[0] - m) until minOf(w, b[2] + m)) {
-                    if (rgb(x, y) != 0) {
+                    if (rgb(x, y) != 0 && rgb(x, y) != deep) {
                         if (z == 0) firstZ = "(%d,%d)=#%06X".format(x, y, rgb(x, y))
                         z++
                     }
                 }
-                if (z > 0) failures += "REQ-06: $z non-black pixels in the free zone, first $firstZ"
+                if (z > 0) failures += "REQ-06: $z pixels brighter than tint 1 in the free zone, first $firstZ"
             }
         } else {
             // Exact tints k/5 must come out as solid palette colour k, without dither (SDD §4.2).
@@ -120,9 +122,20 @@ object RenderChecks {
             val i = (y * w + x) * 4
             return a.get(i) == c.get(i) && a.get(i + 1) == c.get(i + 1) && a.get(i + 2) == c.get(i + 2)
         }
+        // The deepest vegetation layer (black and tint 1 only) grows behind the HUD and moves; the HUD itself is
+        // drawn brighter, so only pixels above tint 1 in either frame count.
+        val deep = Palette.RGBA[1] ushr 8
+        fun dark(p: java.nio.ByteBuffer, i: Int): Boolean {
+            val rgb = ((p.get(i).toInt() and 255) shl 16) or ((p.get(i + 1).toInt() and 255) shl 8) or (p.get(i + 2).toInt() and 255)
+            return rgb == 0 || rgb == deep
+        }
         val b = HudLayout.blockBounds(spec.hud, w, h)
         var hudDiff = 0
-        for (y in b[1] until b[3]) for (x in b[0] until b[2]) if (!same(x, y)) hudDiff++
+        for (y in b[1] until b[3]) for (x in b[0] until b[2]) {
+            val i = (y * w + x) * 4
+            if (dark(a, i) && dark(c, i)) continue
+            if (!same(x, y)) hudDiff++
+        }
         if (hudDiff > 0) failures += "REQ-11: HUD moved ($hudDiff pixels differ from the neutral frame)"
         var pcbDiff = 0
         for (y in 0 until (PCB_TOP * h).toInt()) for (x in 0 until w) if (!same(x, y)) pcbDiff++

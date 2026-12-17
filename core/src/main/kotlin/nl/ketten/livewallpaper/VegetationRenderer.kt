@@ -28,7 +28,7 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "ketten-vegetation").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
-    private var meshes: Array<Array<Mesh>> = Array(3) { emptyArray() }
+    private var meshes: Array<Array<Mesh>> = Array(DepthModel.LAYER_DEPTHS.size) { emptyArray() }
     private var current: VegetationParams? = null
 
     /** Mosaic unit in art px: tiles of 2 units with a joint of 1, on every screen the same physical size. */
@@ -115,7 +115,7 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         shader.setUniformf("u_v", v)
         shader.setUniformf("u_base", GrowthClock.LAYER_BASE[layer])
         shader.setUniformf("u_ledGain", LED_GAIN[layer])
-        shader.setUniformf("u_backlit", if (layer == 2) 1f else 0f)
+        shader.setUniformf("u_backlit", if (layer == DepthModel.NEAR) 1f else 0f)
         shader.setUniformf("u_shift", shiftX, shiftY)
         shader.setUniformf("u_shiftPx", shiftX, shiftY)
         shader.setUniformf("u_cell", 3f * mosaic)
@@ -129,7 +129,7 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
 
     private fun disposeMeshes() {
         for (layer in meshes) for (m in layer) m.dispose()
-        meshes = Array(3) { emptyArray() }
+        meshes = Array(DepthModel.LAYER_DEPTHS.size) { emptyArray() }
     }
 
     override fun dispose() {
@@ -141,7 +141,7 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
     private companion object {
         const val TAG = "KETTEN"
 
-        /** LED light per layer: far layer out of reach, middle lit from the front, near layer backlit. */
-        val LED_GAIN = floatArrayOf(0f, 1f, 1f)
+        /** LED light per layer: background out of reach, middle lit from the front, near layer backlit. */
+        val LED_GAIN = floatArrayOf(0f, 0f, 0f, 1f, 1f)
     }
 }

@@ -17,8 +17,15 @@ object DepthModel {
     const val VP_X = 0.5f
     const val VP_Y = 0.20f
 
-    /** Depth factors of the vegetation layers far, middle, near (SDD §5.2). */
-    val LAYER_DEPTHS = floatArrayOf(0.15f, 0.65f, 0.95f)
+    /**
+     * Depth factors of the vegetation layers, back to front (SDD §5.2): three dark background layers (0 deepest,
+     * 1, 2 far), the middle layer 3 and the near layer 4.
+     */
+    val LAYER_DEPTHS = floatArrayOf(0.11f, 0.13f, 0.15f, 0.65f, 0.95f)
+
+    /** The middle and near layer; the PCB bodies and the LEDs are drawn between and before them. */
+    const val MIDDLE = 3
+    const val NEAR = 4
 
     /** The PCB runs from the bottom edge (s = 1) to its far edge (s = 0.10). */
     const val BOARD_NEAR = 1.0f

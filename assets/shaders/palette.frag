@@ -2,8 +2,9 @@
 //   green:  index = clamp(floor(I * 5 + bayer(x, y)), 0, 5)        -> palette 0..5
 //   amber:  index = clamp(floor(I * 3 + bayer(x, y)), 0, 3)        -> black, palette 6..8
 // A texel is amber when it was written as (I, 0, 0): its green channel is well below its red one. Everything else
-// writes grey and is green. Glow: dark texels (I < 0.35) pick up light from bright neighbours (I > 0.6) within
-// 2 art pixels, which the dither turns into a soft halo, as in the original KETTEN artwork.
+// writes grey and is green. Glow: dark texels (I < 0.35) are raised to the light of bright neighbours (I > 0.6)
+// within 2 art pixels, which the dither turns into a soft halo, as in the original KETTEN artwork. It is a floor, not
+// a sum, so the halo of the HUD does not depend on the dark layer moving behind it (REQ-11).
 // The art pixel is derived from gl_FragCoord, so every p x p screen block reads the same texel and threshold (REQ-03).
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -51,7 +52,7 @@ void main() {
                            + bright(art, vec2(0.0, 2.0)) + bright(art, vec2(0.0, -2.0))
                            + bright(art, vec2(1.0, 1.0)) + bright(art, vec2(-1.0, 1.0))
                            + bright(art, vec2(1.0, -1.0)) + bright(art, vec2(-1.0, -1.0)));
-            intensity = min(0.35, intensity + 0.3 * g);
+            intensity = max(intensity, min(0.35, 0.3 * g));
         }
         float index = clamp(floor(intensity * 5.0 + b), 0.0, 5.0);
         colour = texture2D(u_palette, vec2((index + 0.5) / 9.0, 0.5)).rgb;
