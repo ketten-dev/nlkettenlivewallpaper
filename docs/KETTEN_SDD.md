@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.8 |
+| **Versie** | 3.9 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -56,7 +56,7 @@ Een levend, organisch-elektronisch tafereel op het Android-startscherm (en optio
 
 ## 2. Architectuur
 
-LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0).
+LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. In fase 1 vervang je de `AndroidLauncher` door `KettenLiveWallpaperService` en `SettingsActivity`.
 
 | Module | Verantwoordelijkheid | Belangrijkste klassen |
 |---|---|---|
@@ -588,7 +588,7 @@ Werk per fase. Lever aan het einde van elke fase: geslaagde tests, render-export
 
 | Fase | Inhoud | Klaar als |
 |---|---|---|
-| 1. Skelet en toestel | gdx-liftoff-project; wallpaper-service draait op het toestel; zwart scherm met HUD-tekst en live batterij; desktop-preview start; rendering op aanvraag werkt | REQ-10, REQ-16 |
+| 1. Skelet en toestel | bestaand skelet uitbouwen (§2); wallpaper-service draait op het toestel; zwart scherm met HUD-tekst en live batterij; desktop-preview start; rendering op aanvraag werkt | REQ-10, REQ-16 |
 | 2. Pipeline | Intensiteit-FBO, palet-pass, `pixelSize`, frame-export en controlescript | REQ-01, -02, -03, -25 (met testfiguren) |
 | 3. Printplaat en diepte | Procedurele PCB, `DepthModel`, launcher-swipe | REQ-11, -12 (swipe) |
 | 4. Vegetatie, één bioom | `LOW_VEGETATION`: generator, twee seeds, mesh-shader, vrije zones, HUD-blok met posities | REQ-04 t/m -07 |
