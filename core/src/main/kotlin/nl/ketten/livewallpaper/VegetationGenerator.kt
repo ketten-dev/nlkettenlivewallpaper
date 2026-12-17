@@ -115,20 +115,20 @@ class VegetationGenerator(private val seed: Long = SEED) {
         private const val AMBER_LIGHT = -1f
 
         /** A fully grown vine may get this much thicker than the base style's maxR. */
-        private const val FULL_R = 1.6f
+        private const val FULL_R = 2f
 
         private val STYLES = arrayOf(
             // far: a few dim vines at the sides, shrubs and grass on the horizon
             Style(stem = 0.38f, trunk = 0.36f, bark = 0.5f, highlight = 0.6f, leafFill = 0.3f, leafEdge = 0.44f, vein = 0.46f,
-                size = 0.6f, step = 3f, tipR = 0.5f, maxR = 1.4f, influence = 70f, baseAttractors = 70, dayAttractors = 150,
-                baseHeight = 0.35f, branch = 0.1f, leafChance = 0.22f),
+                size = 0.6f, step = 3f, tipR = 0.5f, maxR = 1.6f, influence = 70f, baseAttractors = 170, dayAttractors = 380,
+                baseHeight = 0.35f, branch = 0.13f, leafChance = 0.32f),
             // middle
-            Style(stem = 0.62f, trunk = 0.58f, bark = 0.8f, highlight = 0.95f, leafFill = 0.46f, leafEdge = 0.7f, vein = 0.66f,
-                size = 0.85f, step = 4f, tipR = 0.5f, maxR = 3.2f, influence = 90f, baseAttractors = 40, dayAttractors = 190,
-                baseHeight = 0.2f, branch = 0.09f, leafChance = 0.2f),
+            Style(stem = 0.62f, trunk = 0.44f, bark = 0.8f, highlight = 0.95f, leafFill = 0.46f, leafEdge = 0.7f, vein = 0.66f,
+                size = 0.85f, step = 4f, tipR = 0.5f, maxR = 3.4f, influence = 90f, baseAttractors = 80, dayAttractors = 330,
+                baseHeight = 0.2f, branch = 0.11f, leafChance = 0.28f),
             // near: two heavy vines with a neon core, big leaves
-            Style(stem = 0.82f, trunk = 0.78f, bark = 1f, highlight = 1f, leafFill = 0.58f, leafEdge = 0.9f, vein = 0.8f,
-                size = 1.25f, step = 5f, tipR = 0.6f, maxR = 5f, influence = 110f, baseAttractors = 14, dayAttractors = 170,
+            Style(stem = 0.82f, trunk = 0.56f, bark = 1f, highlight = 1f, leafFill = 0.58f, leafEdge = 0.9f, vein = 0.8f,
+                size = 1.25f, step = 5f, tipR = 0.6f, maxR = 6.5f, influence = 110f, baseAttractors = 14, dayAttractors = 170,
                 baseHeight = 0.08f, branch = 0.08f, leafChance = 0.22f),
         )
     }
@@ -216,8 +216,10 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     for (q in 0 until 3) sprout(dayRnd, 0.36f + 0.14f * q + dayRnd.range(-0.04f, 0.04f), base + 0.05f * q, 0.6f + 0.1f * q)
                     sparkles(dayRnd, 8, base, 0.95f)
                     // Open ground as in the original artwork: one fern per side, young plants in the middle.
-                    fern(dayRnd, 0.22f, 2, base + 0.05f, 0.7f)
-                    fern(dayRnd, 0.78f, 2, base + 0.1f, 0.75f)
+                    shrub(dayRnd, 0.09f, base, 0.75f)
+                    shrub(dayRnd, 0.91f, base + 0.1f, 0.8f)
+                    fern(dayRnd, 0.22f, 3, base + 0.05f, 0.7f)
+                    fern(dayRnd, 0.78f, 3, base + 0.1f, 0.75f)
                     grassRow(dayRnd, 4, base, 0.5f)
                 }
                 2 -> {
@@ -259,8 +261,8 @@ class VegetationGenerator(private val seed: Long = SEED) {
             /** Feet of the vines: towards the sides for the near layers, spread for the far one. */
             init {
                 val targets = when (li) {
-                    0 -> floatArrayOf(0.03f, 0.16f, 0.84f, 0.97f)
-                    1 -> floatArrayOf(0.035f, 0.2f, 0.8f, 0.965f)
+                    0 -> floatArrayOf(0.03f, 0.1f, 0.18f, 0.28f, 0.72f, 0.82f, 0.9f, 0.97f)
+                    1 -> floatArrayOf(0.035f, 0.11f, 0.2f, 0.8f, 0.89f, 0.965f)
                     else -> floatArrayOf(0.07f, 0.93f)
                 }
                 val used = HashSet<Float>()
@@ -288,8 +290,8 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val edge = exp(-(edgeD / 0.13f).pow(2))
                 val topBand = exp(-((1f - vy) / 0.1f).pow(2))
                 return when (li) {
-                    0 -> max(edge * 0.8f, topBand * 0.5f) + 0.03f
-                    1 -> max(edge, topBand * 0.6f) + 0.02f
+                    0 -> max(edge * 0.9f, topBand * 0.7f) + 0.09f
+                    1 -> max(edge, topBand * 0.7f) + 0.04f
                     else -> max(edge, topBand * 0.7f) + 0.006f
                 }
             }
@@ -335,7 +337,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val cap = max(FULL_R * st.maxR * k, 0.5f)
                 for (n in nx.size - 1 downTo 0) {
                     val rr = if (acc[n] == 0f) tip else acc[n].pow(1f / 2.2f)
-                    rFull[n] = max(r[n], min(rr, cap))
+                    // Root flare: a trunk widens where it meets the board, as in the original artwork.
+                    val flare = 1f + 0.7f * exp(-(ny[n] - groundY) / (0.035f * h))
+                    rFull[n] = max(r[n], min(rr * flare, cap * flare))
                     tEnd[n] = max(tEnd[n], t1[n])
                     val par = parent[n]
                     if (par >= 0) {
@@ -426,7 +430,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
 
             fun tryGrow(n: Int, dx: Float, dy: Float, it: Int, isDay: Boolean, isTrunk: Boolean) {
-                val margin = FULL_R * st.maxR * k + 1f
+                val margin = 1.7f * FULL_R * st.maxR * k + 1f
                 for (turn in TURNS) {
                     val c = cos(turn)
                     val sn = sin(turn)

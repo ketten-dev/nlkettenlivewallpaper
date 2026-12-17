@@ -109,7 +109,7 @@ class VegetationGeneratorTest {
                 if (inten < 0f) assertTrue(-inten in 0.3f..1f, "layer $li: amber ${-inten}")
                 else assertTrue(inten in ranges[li], "layer $li: intensity $inten")
                 assertTrue(v[i + 9] in 0f..1f)
-                assertTrue(v[i + 10] >= 1f && v[i + 10] < 8f, "layer $li: thickening ${v[i + 10]}")
+                assertTrue(v[i + 10] >= 1f && v[i + 10] < 60f, "layer $li: thickening ${v[i + 10]}")
                 assertTrue(v[i + 12] in 0f..1f)
                 i += f
                 vi++
@@ -126,7 +126,7 @@ class VegetationGeneratorTest {
         val v = all(g.layers[2])
         var thick = 0
         var i = 0
-        while (i < v.size) { if (v[i + 10] >= 2f) thick++; i += f }
+        while (i < v.size) { if (v[i + 10] >= 3f) thick++; i += f }
         assertTrue(thick > 20, "no trunk thickening: $thick vertices")
         // Nothing of layer 3 inside the LED windows.
         i = 0
