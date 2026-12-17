@@ -1,189 +1,155 @@
-# Google Play Store Listing & Release Checklist — Ketten Live Wallpaper
+# Google Play-vermelding — Ketten Pixel Live Wallpaper (v2)
 
-All ready-to-paste texts, graphic specs, and questionnaire answers for Google Play Console.
+Teksten om te plakken in de Play Console, plus de antwoorden voor de vragenlijsten. Versie 2 vervangt de vorige app (3D ASCII, v1.7.0) volledig. Dezelfde app in de Play Console, dus `nl.ketten.livewallpaper`.
+
+## Vindbaarheid (zo werkt zoeken in Play)
+
+Play heeft geen apart zoekwoordenveld. Gezocht wordt op de **app-naam** (zwaarst), de **korte beschrijving** en de **volledige beschrijving**. Daarom staan de woorden waar mensen op zoeken in gewone zinnen in de teksten hieronder: *pixel art, live wallpaper, retro, 8-bit, indie game, green, monochrome, AMOLED, dark, minimal, plants, nature, circuit board, solarpunk*.
+
+Regels van Google die je anders een afwijzing opleveren:
+
+- Geen opsommingen van losse zoekwoorden, en geen woord vaak herhalen.
+- Geen merknamen van anderen (dus niet "Game Boy-stijl", hoe goed het ook zoekt).
+- Geen "beste", "#1" of "gratis" in de app-naam.
 
 ---
 
-## 0. Play Developer Profile ("Play-ontwikkelaarsprofiel")
+## 1. Afbeeldingen (in `docs/play-store/`)
 
-| Play Console Field | File / Value | Specs |
+| Veld | Bestand | Status |
 |---|---|---|
-| **Developer icon (`Ontwikkelaarsicoon`)** | `developer-icon-512.png` | `512 × 512` px PNG (94 KB, max 1 MB — Ketten gouden schakel) |
-| **Header image (`Afbeelding voor kop`)** | `developer-header-4096x2304.jpg` | `4096 × 2304` px JPEG (876 KB, max 1 MB) |
-| **Website** | `https://ketten.nl` | — |
+| App-icoon 512×512 | `app-icon-512.png` | **Herzien:** bevat roze, en dat valt buiten het nieuwe groene palet |
+| Feature graphic 1024×500 | *(nieuw maken)* | De oude toonde "3D ASCII" en is verwijderd |
+| Telefoonscreenshots (min. 2, liefst 4–6) | *(nieuw maken)* | Uit de desktop-export van de agent: ochtend/avond, twee biomen, sneeuw of regen, instellingenscherm |
+| Ontwikkelaarsicoon / -header | `developer-icon-512.png`, `developer-header-4096x2304.jpg` | Blijven |
 
-### Promotional text — English (`en-US` / default, max 140 chars — 121 chars)
+---
+
+## 2. Engels (standaard, `en-US`)
+
+### App name (max 30 — 27)
 ```text
-Ketten — Organic Hardware. Blending electronics, living plants, and minimalist AMOLED software with zero ads or tracking.
+Ketten Pixel Live Wallpaper
 ```
 
-### Promotietekst — Nederlands (`nl-NL`, max 140 tekens — 130 tekens)
+### Short description (max 80 — 79)
 ```text
-Ketten — Organic Hardware. Wij combineren elektronica, planten en minimalistische AMOLED-software zonder advertenties of tracking.
+A retro green pixel art garden that grows all day on pure AMOLED black. No ads.
+```
+
+### Full description
+```text
+Ketten Pixel Live Wallpaper turns your home screen into a living pixel art garden. Plants grow out of a glowing circuit board all day long, drawn in green monochrome on pure AMOLED black. It looks like a scene from a retro indie game, rendered sharp at your screen's full resolution.
+
+HOW IT GROWS
+At 7:00 a small sprout appears. Through the day the garden grows layer by layer, from the far background to the foreground, until it fills your screen at 22:00. Overnight it slowly shrinks back. Every day grows a little differently.
+
+FEATURES
+• Five landscapes: jungle, deciduous forest, pine forest, ferns and rhododendrons, or fungi and mycelium
+• Four seasons: drifting spores in spring, fireflies in summer, falling leaves in autumn, frost in winter
+• Live weather from your area: rain, snow, fog and thunderstorms appear in the scene (optional)
+• Day, dusk and night lighting
+• Gentle wind through the leaves
+• Parallax depth when you swipe between home screens, plus optional tilt parallax using your phone's motion sensor
+• Clock, date and battery level in a crisp 8-bit style font, placed where your app icons don't cover it
+• Classic dithering in six shades of green, a small solarpunk world where nature and electronics grow together
+
+LIGHT ON YOUR BATTERY
+Black pixels stay switched off on OLED and AMOLED screens. The wallpaper stops completely when your screen is off or an app is open, and only animates what you switch on.
+
+PRIVATE BY DESIGN
+No ads, no trackers, no account. Live weather only uses your approximate location (city level), and only if you allow it. Rather not? Pick the weather yourself.
+
+Made by Ketten, organic hardware. More at ketten.nl
+```
+
+### Release notes v2.0.0 (max 500)
+```text
+Completely rebuilt. The garden is now green pixel art that grows all day:
+• Five landscapes, four seasons and day/night lighting
+• Live weather from your area (optional)
+• Sharp pixels at your screen's full resolution
+• Clock, date and battery in pixel font
+• Lighter on your battery
 ```
 
 ---
 
-## 1. App Store Listing Graphics Assets (in `docs/play-store/`)
+## 3. Nederlands (`nl-NL`)
 
-| Play Console Field | File | Specs |
-|---|---|---|
-| **App icon** | `app-icon-512.png` | `512 × 512` px PNG (max 1 MB) |
-| **Feature graphic** | `feature-graphic-1024x500.png` | `1024 × 500` px PNG (max 15 MB) |
-| **Phone screenshots** *(min. 2, recommended 4)* | Capture directly on your Android phone (`Power + Vol Down`) | 9:16 / 9:20 portrait PNG/JPEG, min 320 px, max 3840 px |
-
-### Recommended Phone Screenshots (pick 4–6)
-1. **Climbing Vines (Evening / Dusk 660nm):** full canopy + glowing lights + PCB.
-2. **Banana Plant (Full size):** twin half banana trees framing the 3D `KETTEN` logo.
-3. **Bamboo / Fern / Biolum Fungi:** showcase the additional botanical styles (e.g. unfurling fern fiddleheads or glowing bioluminescent mushrooms).
-4. **PCB Substrate Detail (20–24 components):** close look at ICs, inductors, glowing SMD LEDs, capacitors, resistors & copper-to-root grafts.
-5. **Live Settings Panel open:** showing Plant selector (5 styles), Component count slider, Light count slider, Speed, and 24h Time simulation.
-
----
-
-## 2. Store Listing — English (Default: `en-US` / `en-GB`)
-
-### App name *(max 30 chars)*
+### App-naam (max 30 — 27)
 ```text
-Ketten Live Wallpaper
+Ketten Pixel Live Wallpaper
 ```
 
-### Short description *(max 80 chars — 73 chars)*
+### Korte beschrijving (max 80 — 72)
 ```text
-3D ASCII live wallpaper on AMOLED black: living flora, PCB & grow lights.
+Retro groene pixel art-tuin die de hele dag groeit op diep AMOLED-zwart.
 ```
 
-### Full description *(max 4000 chars)*
+### Volledige beschrijving
 ```text
-Ketten Live Wallpaper — Organic Hardware brings a living 3D ASCII ecosystem to your Android home screen, engineered for pure AMOLED black displays.
+Ketten Pixel Live Wallpaper maakt van je startscherm een levende pixel art-tuin. Uit een gloeiende printplaat groeien de hele dag planten, getekend in groen monochroom op diep AMOLED-zwart. Het ziet eruit als een scène uit een retro indie game, scherp op de volledige resolutie van je scherm. Een bewegende achtergrond die rustig blijft.
 
-Watch organic flora sprout directly out of a precision-routed circuit board. Throughout the 24-hour day, plants grow smoothly from calm morning shoots into a lush evening canopy, illuminated by spectral grow lights and travelling energy pulses from the USB-C root nexus.
+ZO GROEIT HET
+Om 7:00 verschijnt een kleine kiem. In de loop van de dag groeit de tuin laag voor laag, van de verre achtergrond naar de voorgrond, tot hij om 22:00 je scherm vult. 's Nachts krimpt hij langzaam terug. Elke dag groeit er net iets anders.
 
-Key Features
-• Five Plant Styles: Switch live between Climbing Vines with 3D cylindrical bark trunks, twin Half Banana Plants with broad tropical fronds, segmented Bamboo stalks, unfurling Fern fiddleheads, and glowing Bioluminescent Fungi — all framing the center logo cleanly.
-• Interactive Vector PCB Substrate: The lower quarter is a crisp, wind-stable circuit board with 45-degree routed copper traces, plated vias, and up to 24 configurable electrotechnical components (SOIC & QFN ICs, shielded power inductors, glowing SMD LEDs, electrolytic & MLCC capacitors, resistors, Schottky diodes, SOT-23 transistors, crystal oscillator, tactile switch, trimmer pot, pin header, and test points).
-• 3D Volumetric KETTEN Logo: Sub-pixel smooth extruded ASCII logo reacting to phone tilt (gyroscope/gravity sensor), home screen swipe, and touch ripples.
-• 24-Hour Spectral Recipe & Daily Growth Cycle: Colors shift seamlessly between Dawn (480nm), Day (Full-Spec), Dusk (660nm), and Night (Biolum) — or pick a fixed spectrum and scrub the 24-hour time simulator.
-• Battery & Charging Visualization: Plugging in your charger sends bioluminescent energy pulses from the USB-C nexus across the copper rails and up into the foliage.
-• AMOLED & Battery Friendly: Pure #000000 background, vsync-aligned adaptive frame pacing (15–30 FPS), OLED burn-in pixel shift, and automatic pause when hidden or screen off.
-• 100% Private & Offline: Zero internet permissions, zero ads, zero tracking, zero data collection.
+FUNCTIES
+• Vijf landschappen: jungle, loofbos, dennenbos, varens en rododendrons, of paddenstoelen en mycelium
+• Vier seizoenen: zwevende sporen in de lente, vuurvliegjes in de zomer, vallende bladeren in de herfst, rijp in de winter
+• Live weer uit jouw omgeving: regen, sneeuw, mist en onweer verschijnen in de scène (optioneel)
+• Licht voor dag, schemer en nacht
+• Rustige wind door de bladeren
+• Diepte-effect als je tussen startschermen swipet, en optioneel ook als je je telefoon kantelt
+• Klok, datum en batterij in een strak 8-bit lettertype, op een plek waar je app-iconen ze niet bedekken
+• Klassieke dithering in zes tinten groen: een kleine solarpunk-wereld waarin natuur en elektronica samen groeien
+
+ZUINIG MET JE BATTERIJ
+Zwarte pixels blijven uit op OLED- en AMOLED-schermen. De achtergrond staat helemaal stil als je scherm uit is of een app openstaat, en beweegt alleen wat jij aanzet.
+
+PRIVACY
+Geen advertenties, geen trackers, geen account. Live weer gebruikt alleen je globale locatie (op stadsniveau), en alleen als je dat toestaat. Liever niet? Kies het weer dan zelf.
+
+Gemaakt door Ketten, organic hardware. Meer op ketten.nl
 ```
 
-### Release notes (`v1.7.0`)
+### Release notes v2.0.0 (max 500)
 ```text
-• 4 new plant styles: Banana Plant (twin half trees), Bamboo, unfurling Fern fiddleheads, and Biolum Fungi
-• 24 configurable PCB components (ICs, inductors, glowing SMD LEDs, capacitors, resistors & more) with a live slider
-• Automatic English & Dutch localization following your system language
-• Expanded compatibility to Android 8.0+
+Helemaal opnieuw gebouwd. De tuin is nu groene pixel art die de hele dag groeit:
+• Vijf landschappen, vier seizoenen en licht voor dag en nacht
+• Live weer uit jouw omgeving (optioneel)
+• Scherpe pixels op de volledige resolutie van je scherm
+• Klok, datum en batterij in pixel-lettertype
+• Zuiniger met je batterij
 ```
 
 ---
 
-## 3. Store Listing — Nederlands (`nl-NL`)
+## 4. Ontwikkelaarsprofiel
 
-### App-naam *(max 30 tekens)*
-```text
-Ketten Live Wallpaper
-```
-
-### Korte beschrijving *(max 80 tekens — 72 tekens)*
-```text
-3D ASCII live wallpaper op AMOLED-zwart: groeiende flora, PCB & lampjes.
-```
-
-### Volledige beschrijving *(max 4000 tekens)*
-```text
-Ketten Live Wallpaper — Organic Hardware brengt een levend 3D ASCII-ecosysteem naar je Android-startscherm, speciaal ontworpen voor diep AMOLED-zwart.
-
-Zie organische planten rechtstreeks uit een strak geroute printplaat groeien. Gedurende de 24-uurs cyclus ontwikkelt de begroeiing zich vloeiend van rustige ochtendscheuten tot een volle avondkruin, verlicht door spectrale groeilichtjes en energiepulsen vanuit de USB-C-nexus onderaan.
-
-Belangrijkste functies
-• Vijf plantstijlen: Wissel direct tussen klassieke Klimranken met 3D-cilindrische stammen, aan beide zijden een halve Bananenplant met brede bladeren, gesegmenteerde Bamboe, uitrollende Varens en bioluminescente Paddenstoelen — allemaal netjes rond het logo gegroeid.
-• Interactief Vector-PCB-substraat: Het onderste kwart is een strakke printplaat met 45°-koperbanen, geboorde via's en tot 24 instelbare elektrotechnische componenten via een slider (SOIC- & QFN-IC's, spoelen, oplichtende SMD-LED's, elco's, MLCC-condensatoren, weerstanden, Schottky-diodes, SOT-23 transistors, kristal, drukknop, trimmer, pinheader en testpoints).
-• 3D Volumetrisch KETTEN-logo: Vloeiend op sub-pixelniveau meebewegend op gyroscoop, homescreen-swipe en aanraking.
-• 24-uurs Spectral Recipe & Groeidynamiek: Automatische kleurverschuiving tussen Ochtend (480nm), Dag (Full-Spec), Avond (660nm) en Nacht (Biolum), of kies handmatig een spectrum en test elk tijdstip met de tijd-simulatieslider.
-• Oplaad- & Batterijvisualisatie: Aan de lader stromen bioluminescente energiepulsen over de koperbanen omhoog de planten in.
-• AMOLED- & Batterijvriendelijk: Puur #000000 zwart, adaptieve vsync-framerate (15–30 FPS), anti-inbrand pixel-shift en automatisch pauzeren bij uitgeschakeld scherm.
-• 100% Privé & Offline: Geen internettoegang, geen advertenties, geen trackers en geen dataverzameling.
-```
-
-### Release notes (`v1.7.0`)
-```text
-• 4 nieuwe plantstijlen: Bananenplant (halve bomen), Bamboe, uitrollende Varen en Paddenstoelen (Biolum Fungi)
-• Tot 24 elektrotechnische PCB-componenten (IC's, spoelen, oplichtende SMD-LED's, condensatoren, weerstanden e.a.) met live slider
-• Automatische Engels/Nederlands ondersteuning op basis van systeemtaal
-• Ondersteuning uitgebreid naar Android 8.0+
-```
+Ongewijzigd ten opzichte van v1: website `https://ketten.nl`, e-mail `info@ketten.nl`, promotietekst EN/NL zoals eerder ingevuld.
 
 ---
 
-## 4. Play Console Questionnaire Cheat Sheet
+## 5. Vragenlijsten in de Play Console
 
-| Section | Recommended Setting |
+| Onderdeel | Antwoord |
 |---|---|
-| **App or game** | App |
-| **Free or paid** | Free |
-| **Category** | Personalization (`Personalisatie`) |
-| **Tags** | Live wallpaper, AMOLED, Minimalist, Nature / Plants, Sci-Fi / Tech |
-| **Privacy policy URL** | `https://ketten.nl/wallpaper/privacy` *(of backup op GitHub: `https://github.com/ketten-dev/nlkettenlivewallpaper/blob/main/docs/PRIVACY_POLICY.md`)* |
-| **App access** | All functionality is available without special access (no login required) |
-| **Ads** | No, my app does not contain ads |
-| **Content rating (IARC)** | No violence, no user interaction, no location sharing, no purchases → **PEGI 3 / Everyone** |
-| **Target audience** | `13–15`, `16–17`, `18 and over` *(selecting 13+ avoids Google's extra Families Policy review unless you specifically target young children)* |
-| **News app / COVID-19 / Financial / Health / Government** | No to all |
-| **Data safety** | **Does your app collect or share any of the required user data types?** → **No** |
-| **Advertising ID** | No |
+| App of game | App |
+| Gratis of betaald | Gratis |
+| Categorie | Personalisatie |
+| Privacybeleid-URL | `https://ketten.nl/wallpaper/privacy` (inhoud: `docs/PRIVACY_POLICY.md`, **bijgewerkt voor v2**) |
+| App-toegang | Alles toegankelijk zonder inloggen |
+| Advertenties | Nee. Je eigen merk en een link naar je eigen site tellen niet als advertentie |
+| Contentclassificatie (IARC) | Geen geweld, geen interactie tussen gebruikers, locatie wordt niet met andere gebruikers gedeeld, geen aankopen → PEGI 3 |
+| Doelgroep | 13+ (vermijdt de extra Families-review) |
+| **Data safety (gewijzigd t.o.v. v1)** | Verzamelt de app gegevens? **Ja.** Type: *Locatie → Globale locatie*. Verzameld: ja. Gedeeld: nee. Optioneel: ja. Doel: app-functionaliteit. Versleuteld onderweg: ja (HTTPS). Lees bij "gedeeld" de definities in het formulier na: het doorgeven aan een dienst die alleen het weer terugstuurt, telt volgens Google meestal niet als delen. |
+| Advertentie-ID | Nee |
 
 ---
 
-## 5. Create Upload Keystore & Build Signed `.aab`
+## 6. Release-volgorde (persoonlijk account)
 
-The fastest way is the interactive helper script (generates `ketten-upload.jks` & `keystore.properties` once outside git, runs tests + lint, builds `app-release.aab`, and verifies the signature with `jarsigner`):
-
-```powershell
-.\scripts\build-play-release.ps1
-```
-
-Or run the commands manually from `C:\Users\Rien\Documents\Ketten\LiveWallpaper` (keep `ketten-upload.jks` and `keystore.properties` backed up safely **outside git**):
-
-```powershell
-# 1. Generate your upload keystore (choose a strong password when prompted)
-& "C:\Program Files\Microsoft\jdk-11.0.27.6-hotspot\bin\keytool.exe" -genkey -v `
-  -keystore ketten-upload.jks `
-  -keyalg RSA -keysize 2048 -validity 10000 `
-  -alias ketten-upload
-
-# 2. Copy the template and fill in your chosen password
-Copy-Item keystore.properties.example keystore.properties
-notepad keystore.properties
-
-# 3. Build the signed Android App Bundle for Google Play
-.\gradlew :app:bundleRelease
-```
-
-Your uploadable bundle will be created at:
-`app\build\outputs\bundle\release\app-release.aab`
-
----
-
-## 6. Step-by-Step Google Play Go-Live Runbook (once ID verification completes)
-
-1. **Create App (`App maken`):**
-   - App name: `Ketten Live Wallpaper`
-   - Default language: `English (United States)` *(or `en-GB`)*
-   - App or game: `App` · Free or paid: `Free`
-   - Confirm Developer Program Policies & US export laws → **Create app**.
-2. **Complete Dashboard "Set up your app" tasks (`Je app instellen`):**
-   - **Privacy policy:** `https://ketten.nl/wallpaper/privacy`
-   - **App access, Ads, Content rating, Target audience, Data safety:** use Section 4 above.
-   - **Store settings (`Winkelinstellingen`):** Category `Personalization`, email `info@ketten.nl`, website `https://ketten.nl`.
-3. **Main store listing (`Hoofd-winkelvermelding`):**
-   - Paste English texts from Section 2.
-   - Click **Manage translations → Add Dutch (`nl-NL`)** and paste Dutch texts from Section 3.
-   - Upload `docs/play-store/app-icon-512.png`, `docs/play-store/feature-graphic-1024x500.png`, and your 2–4 phone screenshots.
-4. **Upload signed bundle (`Interne test` → `Productie`):**
-   - Go to **Testing → Internal testing → Create new release**.
-   - Accept **Play App Signing** (recommended by Google).
-   - Upload `app\build\outputs\bundle\release\app-release.aab`, paste the `v1.7.0` release notes, and roll out to internal testing to verify installation via Play Store.
-   - **Personal account note:** If your account is a *personal* developer account (not an organization account with D-U-N-S), run a **Closed test** with at least 12 opted-in testers for 14 days before applying for Production access.
-   - **Organization account:** Promote directly from Internal testing to **Production** and submit for review.
+1. Interne test met de eerste v2-build (`versionCode 10`).
+2. Gesloten test: minimaal 12 testers, 14 dagen aaneengesloten aangemeld. Start zodra fase 6 van het SDD werkt; updates tijdens de test mogen.
+3. Productietoegang aanvragen en daarna uitrollen naar productie.
