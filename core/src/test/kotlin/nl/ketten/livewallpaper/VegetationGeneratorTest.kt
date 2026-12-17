@@ -46,7 +46,11 @@ class VegetationGeneratorTest {
             assertTrue(la.baseVertices > 0, "layer $i: no base")
             val va = all(la)
             val vb = all(lb)
-            assertContentEquals(va.copyOf(la.baseVertices * f), vb.copyOf(lb.baseVertices * f), "layer $i: base differs per day")
+            // The base looks the same every day; only how much it thickens later (floats 10 and 11) follows the day.
+            for (q in 0 until la.baseVertices * f) {
+                if (q % f == 10 || q % f == 11) continue
+                assertEquals(va[q], vb[q], "layer $i: base differs per day at vertex ${q / f}, float ${q % f}")
+            }
             if (!va.contentEquals(vb)) differs = true
         }
         assertTrue(differs, "a new day must grow differently")
@@ -66,8 +70,8 @@ class VegetationGeneratorTest {
                 val v = all(g.layers[li])
                 var i = 0
                 while (i < v.size) {
-                    val x = v[i + 2] + v[i + 4]
-                    val y = v[i + 3] + v[i + 5]
+                    val x = v[i + 2] + v[i + 4] * v[i + 10]
+                    val y = v[i + 3] + v[i + 5] * v[i + 10]
                     val inBlock = x > block[0] - mx && x < block[2] + mx && y > block[1] - my && y < block[3] + my
                     assertFalse(inBlock, "${w}x$h $hud layer $li: vertex ($x, $y) in the HUD zone")
                     assertTrue(y <= top + 1f, "${w}x$h $hud layer $li: vertex ($x, $y) in the status bar zone (top $top)")
@@ -102,9 +106,36 @@ class VegetationGeneratorTest {
                 else assertTrue(t1 > b || t0 > 0f || t1 == 0f, "layer $li: day part")
                 assertTrue(v[i + 8] in ranges[li], "layer $li: intensity ${v[i + 8]}")
                 assertTrue(v[i + 9] in 0f..1f)
+                assertTrue(v[i + 10] >= 1f && v[i + 10] < 8f, "layer $li: thickening ${v[i + 10]}")
+                assertTrue(v[i + 12] in 0f..1f)
                 i += f
                 vi++
             }
+        }
+    }
+
+    @Test
+    fun trunksThickenAndLedsStayClear() {
+        val p = params(540, 1200)
+        val led = listOf(81f, 56f, 16f, 459f, 56f, 16f)
+        val g = VegetationGenerator().generate(p.copy(leds = led))
+        // Some stems get at least twice as thick by the evening.
+        val v = all(g.layers[2])
+        var thick = 0
+        var i = 0
+        while (i < v.size) { if (v[i + 10] >= 2f) thick++; i += f }
+        assertTrue(thick > 20, "no trunk thickening: $thick vertices")
+        // Nothing of layer 3 inside the LED windows.
+        i = 0
+        while (i < v.size) {
+            val x = v[i + 2] + v[i + 4] * v[i + 10]
+            val y = v[i + 3] + v[i + 5] * v[i + 10]
+            for (j in 0 until 2) {
+                val dx = x - led[3 * j]
+                val dy = y - led[3 * j + 1]
+                assertTrue(dx * dx + dy * dy >= led[3 * j + 2] * led[3 * j + 2], "layer 3 vertex ($x, $y) covers LED $j")
+            }
+            i += f
         }
     }
 

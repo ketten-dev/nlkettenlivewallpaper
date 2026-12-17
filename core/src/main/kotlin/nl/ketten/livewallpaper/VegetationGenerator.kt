@@ -24,6 +24,8 @@ data class VegetationParams(
     val dayKey: Int,
     val biome: Biome,
     val layerPads: List<List<Float>>,
+    /** LEDs on the screen at neutral Δ: x, y, radius (art px) of the lens and its halo. Layer 3 keeps clear of them. */
+    val leds: List<Float> = emptyList(),
 )
 
 /** Vertices and indices of one draw call; under 65 536 vertices, so short indices work on GLES 2. */
@@ -44,7 +46,7 @@ class VegetationLayer(val chunks: List<VegetationChunk>, val baseVertices: Int) 
             val a = c.vertices
             var i = 0
             while (i < a.size) {
-                if (a[i + 6] < v) top = max(top, max(a[i + 1], a[i + 3]) + max(0f, a[i + 5]))
+                if (a[i + 6] < v) top = max(top, max(a[i + 1], a[i + 3]) + max(0f, a[i + 5]) * a[i + 10])
                 i += f
             }
         }
@@ -66,9 +68,11 @@ class VegetationGeometry(val layers: List<VegetationLayer>)
  * Everything gets a birth window t0..t1 in [0, 1]; the shader shows a part when the layer growth v_i passes it.
  * Parts with t1 ≤ b_i (the permanent base) come from a fixed seed; the rest grows on from the base with a day seed.
  *
- * Vertex: anchor xy, target xy, offset xy, t0, t1, intensity, wind weight. The shader draws
- * mix(anchor, target, smoothstep(f)) + offset with f = clamp((v − t0)/(t1 − t0), 0, 1), so a stem grows from its
- * start and a leaf unfolds from its base; at f = 0 every primitive is degenerate and invisible.
+ * Vertex: anchor xy, target xy, offset xy, t0, t1, intensity, wind weight, thickening (factor, tEnd), rim. The shader
+ * draws mix(anchor, target, smoothstep(f)) + offset·thick with f = clamp((v − t0)/(t1 − t0), 0, 1), so a stem grows
+ * from its start and a leaf unfolds from its base; at f = 0 every primitive collapses onto its anchor. A stem thickens
+ * from its start width to factor × that width while the vine above it grows (until tEnd). Rim (0..1) says how much a
+ * part glows when backlit: edges and thin stems a lot, leaf fills little (the LEDs stand behind layer 3).
  */
 class VegetationGenerator(private val seed: Long = SEED) {
 
@@ -87,7 +91,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
     )
 
     companion object {
-        const val FLOATS_PER_VERTEX = 10
+        const val FLOATS_PER_VERTEX = 13
         const val SEED = 0x4B455454454EL
 
         /** Largest |Δx| and |Δy| of the depth model as fractions of the art size (SDD §5.2). */
@@ -105,6 +109,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
         private const val MAX_NODES = 3500
         private const val LEAF_TIME = 0.03f
         private const val MAX_CHUNK = 65000
+
+        /** A fully grown vine may get this much thicker than the base style's maxR. */
+        private const val FULL_R = 1.6f
 
         private val STYLES = arrayOf(
             // far: thin, dim, a lattice behind everything
@@ -152,8 +159,21 @@ class VegetationGenerator(private val seed: Long = SEED) {
         /** Plant feet: pads of this layer on the screen. */
         val feet: FloatArray = p.layerPads[li].map { vpx + (it - vpx) * s }.sorted().toFloatArray()
 
+        /** LED windows (layer 3 only): x, y, radius widened by the relative displacement and the wind. */
+        val ledWindows: FloatArray = if (li != 2) FloatArray(0) else FloatArray(p.leds.size) { i ->
+            if (i % 3 == 2) p.leds[i] + ceil(0.3f * (MAX_DX * w + 1f)) + windReserve + ZONE_MARGIN else p.leds[i]
+        }
+
         fun free(x: Float, y: Float, r: Float = 0f): Boolean {
             if (y + r > top || y < 0f || x < -0.08f * w || x > 1.08f * w) return false
+            var i = 0
+            while (i + 2 < ledWindows.size) {
+                val rr = ledWindows[i + 2] + r
+                val dx = x - ledWindows[i]
+                val dy = y - ledWindows[i + 1]
+                if (dx * dx + dy * dy < rr * rr) return false
+                i += 3
+            }
             return !(x + r > zx0 && x - r < zx1 && y + r > zy0 && y - r < zy1)
         }
 
@@ -180,11 +200,12 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
             vines.roots(baseRnd)
             vines.growBase()
+            // The day's growth (day seed) is computed now, so the base stems know how thick they will get; the base
+            // is written first and its shape does not depend on it (REQ-07).
+            vines.growDay(dayRnd)
             vines.emit(day = false)
             val baseVertices = out.total
 
-            // ---- the day's growth: day seed, on from the base
-            vines.growDay(dayRnd)
             when (li) {
                 0 -> grassRow(dayRnd, 5, base, base + 0.4f * (1f - base))
                 1 -> {
@@ -195,8 +216,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     grassRow(dayRnd, 8, base, 0.5f)
                 }
                 2 -> {
-                    fern(dayRnd, 0.15f, 4, base, 0.62f)
-                    fern(dayRnd, 0.86f, 4, base + 0.05f, 0.7f)
+                    // In the corners, arching inwards over the LEDs, which stay visible.
+                    fern(dayRnd, 0.025f, 4, base, 0.62f, lean = -1f)
+                    fern(dayRnd, 0.975f, 4, base + 0.05f, 0.7f, lean = -1f)
                     grassRow(dayRnd, 7, base, 0.45f)
                     seedling(dayRnd, 0.5f + dayRnd.range(-0.08f, 0.08f), 0.1f, 0.45f)
                 }
@@ -216,6 +238,8 @@ class VegetationGenerator(private val seed: Long = SEED) {
             val trunk = BooleanList()
             val children = IntList()
             val r = FloatList()
+            val rFull = FloatList()
+            val tEnd = FloatList()
             val t0 = FloatList()
             val t1 = FloatList()
             val side = IntList()
@@ -244,7 +268,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
             fun add(x: Float, y: Float, par: Int, it: Int, isDay: Boolean, isTrunk: Boolean): Int {
                 val id = nx.size
                 nx.add(x); ny.add(y); parent.add(par); iter.add(it); day.add(isDay); trunk.add(isTrunk)
-                children.add(0); r.add(0f); t0.add(0f); t1.add(0f)
+                children.add(0); r.add(0f); rFull.add(0f); tEnd.add(0f); t0.add(0f); t1.add(0f)
                 side.add(if (par >= 0) side[par] else if (x < vpx) -1 else 1)
                 if (par >= 0) children[par] = children[par] + 1
                 grid.put(id, x, y)
@@ -292,6 +316,27 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 smooth(isDay = true)
                 widths(isDay = true)
                 times(isDay = true)
+                fullWidths()
+            }
+
+            /**
+             * Secondary growth: the width each node reaches when the whole vine has grown (pipe model over base and
+             * day), and the moment tEnd its last descendant is born. The shader thickens between the two.
+             */
+            fun fullWidths() {
+                val acc = FloatArray(nx.size)
+                val tip = max(st.tipR * k, 0.5f)
+                val cap = max(FULL_R * st.maxR * k, 0.5f)
+                for (n in nx.size - 1 downTo 0) {
+                    val rr = if (acc[n] == 0f) tip else acc[n].pow(1f / 2.2f)
+                    rFull[n] = max(r[n], min(rr, cap))
+                    tEnd[n] = max(tEnd[n], t1[n])
+                    val par = parent[n]
+                    if (par >= 0) {
+                        acc[par] += rFull[n].pow(2.2f)
+                        tEnd[par] = max(tEnd[par], tEnd[n])
+                    }
+                }
             }
 
             /** Space colonization. Returns the number of growth iterations. */
@@ -375,7 +420,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
 
             fun tryGrow(n: Int, dx: Float, dy: Float, it: Int, isDay: Boolean, isTrunk: Boolean) {
-                val margin = st.maxR * k + 1f
+                val margin = FULL_R * st.maxR * k + 1f
                 for (turn in TURNS) {
                     val c = cos(turn)
                     val sn = sin(turn)
@@ -409,7 +454,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                         if (day[n] != isDay || par < 0 || cn[n] != 1) continue
                         val x = 0.25f * nx[par] + 0.5f * nx[n] + 0.25f * cx[n]
                         val y = 0.25f * ny[par] + 0.5f * ny[n] + 0.25f * cy[n]
-                        if (free(x, y, st.maxR * k + 1f)) { nx[n] = x; ny[n] = y }
+                        if (free(x, y, FULL_R * st.maxR * k + 1f)) { nx[n] = x; ny[n] = y }
                     }
                 }
             }
@@ -417,10 +462,12 @@ class VegetationGenerator(private val seed: Long = SEED) {
             /** Pipe model within one phase: r^2.5 of a node is the sum over its children; tips are thin. */
             fun widths(isDay: Boolean) {
                 val acc = FloatArray(nx.size)
-                // The base carries the day's growth on its tips, so its trunks are thick from the start.
-                val tip = if (isDay) max(st.tipR * k, 0.5f) else max(max(st.tipR * k, 0.55f * st.maxR * k), 0.5f)
+                // Day shoots are born as thin tips and thicken in the shader. The base starts with some body, as if
+                // its tips carried the previous days' growth; it thickens further during the day.
+                val tip = if (isDay) max(st.tipR * k, 0.5f) else max(max(st.tipR * k, 0.35f * st.maxR * k), 0.5f)
                 for (n in nx.size - 1 downTo 0) {
                     if (day[n] != isDay) continue
+                    if (isDay) { r[n] = tip; continue }
                     val rr = if (acc[n] == 0f) tip else acc[n].pow(1f / 2.2f)
                     r[n] = min(rr, max(st.maxR * k, 0.5f))
                     val par = parent[n]
@@ -468,8 +515,10 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     var x1 = x + cos(a) * l
                     var y1 = y + sin(a) * l
                     if (y1 < 1.5f) { y1 = 1.5f + rnd.float() }
+                    if (!free(x1, y1, r0)) return
                     val ra = r0 * (1f - i.toFloat() / n) + 0.5f
                     val rb = r0 * (1f - (i + 1f) / n) + 0.5f
+                    out.rim = 0.35f
                     out.segment(x, y, x1, y1, ra, rb, 0f, 0f, st.trunk, 0f, 0f)
                     if (li == 2 && i == n / 2 && rnd.chance(0.35f)) out.disc(x1, y1, 1.1f * k, 0f, 0f, st.highlight, 0f)
                     if (level == 0 && i > 0 && rnd.chance(0.18f)) root(rnd, x1, y1, a + rnd.range(-0.8f, 0.8f), len * 0.4f, rb, 1)
@@ -484,21 +533,24 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 for (n in 0 until nx.size) {
                     val par = parent[n]
                     if (par < 0 || this.day[n] != day) continue
-                    val ra = if (this.day[par] == day) r[par] else min(r[par], r[n] * 1.6f)
+                    // The start of a day shoot on a base stem is as thin as the shoot itself.
+                    val ra = if (this.day[par] == day) r[par] else r[n]
                     val rb = r[n]
-                    val thick = min(ra, rb) >= 1.4f
+                    val fa = if (this.day[par] == day) rFull[par] / ra else rFull[n] / rb
+                    val fb = rFull[n] / rb
+                    val ta = if (this.day[par] == day) tEnd[par] else tEnd[n]
+                    // Trunk look (dithered fill and a light band) from the width without the day, so the base stays the same.
+                    val ref = if (day) rFull[n] else r[n]
+                    val thick = ref >= 1.4f
                     val inten = if (thick) st.trunk else st.stem
-                    out.segment(nx[par], ny[par], nx[n], ny[n], ra, rb, t0[n], t1[n], inten, wind(ny[par]), wind(ny[n]))
+                    out.rim = if (thick) 0.35f else 0.7f
+                    out.segment(nx[par], ny[par], nx[n], ny[n], ra, rb, t0[n], t1[n], inten, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n])
                     if (thick) {
-                        val dx = nx[n] - nx[par]
-                        val dy = ny[n] - ny[par]
-                        val l = hypot(dx, dy).coerceAtLeast(1e-3f)
-                        val sx = -dy / l * side[n]
-                        val sy = dx / l * side[n]
-                        out.segment(nx[par] + sx * ra * 0.45f, ny[par] + sy * ra * 0.45f, nx[n] + sx * rb * 0.45f, ny[n] + sy * rb * 0.45f,
-                            0.5f, 0.5f, t0[n], t1[n], st.bark, wind(ny[par]), wind(ny[n]))
+                        out.rim = 1f
+                        out.band(nx[par], ny[par], nx[n], ny[n], ra, rb, side[n].toFloat(), t0[n], t1[n], st.bark, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n])
                     }
                 }
+                out.rim = 0f
                 // Leaves, glowing nodes, tendrils, buds and hanging shoots.
                 var alt = 1f
                 for (n in 0 until nx.size) {
@@ -639,9 +691,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
         }
 
         /** A fern: arched fronds with lobed pinnae, smaller towards the tip (the fractal leaf of SDD §6.2). */
-        fun fern(rnd: Rng, u: Float, fronds: Int, ta: Float, tb: Float) {
+        fun fern(rnd: Rng, u: Float, fronds: Int, ta: Float, tb: Float, lean: Float = 1f) {
             val fx = nearestFoot((u + rnd.range(-0.03f, 0.03f)) * w)
-            val outward = if (fx < vpx) 1f else -1f
+            val outward = (if (fx < vpx) 1f else -1f) * lean
             for (f in 0 until fronds) {
                 val spread = (f - (fronds - 1) / 2f) / max(1f, (fronds - 1) / 2f)
                 val a0 = PI.toFloat() / 2f + outward * (0.25f + 0.25f * spread) + rnd.range(-0.12f, 0.12f)
@@ -670,7 +722,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val tt1 = ta + (tb - ta) * (i + 1) / n
                 val r0 = max(0.5f, 1.3f * k * st.size * (1f - i.toFloat() / n))
                 val r1 = max(0.5f, 1.3f * k * st.size * (1f - (i + 1f) / n))
+                out.rim = 0.8f
                 out.segment(px[i], py[i], px[i + 1], py[i + 1], r0, r1, tt0, tt1, st.vein, wind(py[i]), wind(py[i + 1]))
+                out.rim = 0f
             }
             for (i in 2..n) {
                 val u = i.toFloat() / n
@@ -707,7 +761,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                         if (!free(nx1, ny1, 1f)) break
                         val r0 = max(0.5f, 1.0f * k * st.size * (1f - i.toFloat() / n))
                         val r1 = max(0.5f, 1.0f * k * st.size * (1f - (i + 1f) / n))
+                        out.rim = 1f
                         out.segment(px, py, nx1, ny1, r0, r1, t0 + (t1 - t0) * i / n, t0 + (t1 - t0) * (i + 1) / n, st.leafEdge, wind(py), wind(ny1))
+                        out.rim = 0f
                         px = nx1
                         py = ny1
                     }
@@ -766,11 +822,15 @@ class VegetationGenerator(private val seed: Long = SEED) {
             val wt = wind(y)
             val big = outline && hw >= 2.2f
             if (big) {
+                out.rim = 1f
                 out.strip(x, y, cx, cy, ca, wd, 0f, ta, tb, st.leafEdge, wt)
+                out.rim = 0.15f
                 out.strip(x, y, cx, cy, ca, wd, 1f, ta, tb, st.leafFill, wt)
             } else {
+                out.rim = 0.4f
                 out.strip(x, y, cx, cy, ca, wd, 0f, ta, tb, st.leafFill, wt)
             }
+            out.rim = 0.5f
             if (veins || big) {
                 val m = (n * 0.85f).toInt().coerceAtLeast(1)
                 out.line(x, y, cx[0], cy[0], cx[m], cy[m], 0.5f, ta, tb, st.vein, wt)
@@ -785,6 +845,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     }
                 }
             }
+            out.rim = 0f
         }
     }
 
@@ -798,6 +859,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
         private var count = 0
         var total = 0
             private set
+
+        /** Backlight response of the parts written next (0 = fill, 1 = rim). */
+        var rim = 0f
 
         private fun reserve(n: Int) {
             if (count + n > MAX_CHUNK) flush()
@@ -814,16 +878,26 @@ class VegetationGenerator(private val seed: Long = SEED) {
             return chunks
         }
 
-        private fun vert(ax: Float, ay: Float, tx: Float, ty: Float, ox: Float, oy: Float, t0: Float, t1: Float, i: Float, wind: Float): Int {
+        private fun vert(
+            ax: Float, ay: Float, tx: Float, ty: Float, ox: Float, oy: Float, t0: Float, t1: Float, i: Float, wind: Float,
+            thick: Float = 1f, tEnd: Float = 0f,
+        ): Int {
             v.add(ax); v.add(ay); v.add(tx); v.add(ty); v.add(ox); v.add(oy); v.add(t0); v.add(t1); v.add(i); v.add(wind)
+            v.add(thick); v.add(tEnd); v.add(rim)
             total++
             return count++
         }
 
         private fun tri(a: Int, b: Int, c: Int) { idx.add(a); idx.add(b); idx.add(c) }
 
-        /** A stem piece that grows from its start: half-widths [ra] → [rb], square caps for closed joints. */
-        fun segment(x0: Float, y0: Float, x1: Float, y1: Float, ra: Float, rb: Float, t0: Float, t1: Float, inten: Float, w0: Float, w1: Float) {
+        /**
+         * A stem piece that grows from its start: half-widths [ra] → [rb], square caps for closed joints. The caps and
+         * widths are offsets, so they scale when the stem thickens by [fa] / [fb] until [ea] / [eb].
+         */
+        fun segment(
+            x0: Float, y0: Float, x1: Float, y1: Float, ra: Float, rb: Float, t0: Float, t1: Float, inten: Float, w0: Float, w1: Float,
+            fa: Float = 1f, fb: Float = 1f, ea: Float = 0f, eb: Float = 0f,
+        ) {
             val dx = x1 - x0
             val dy = y1 - y0
             val l = hypot(dx, dy)
@@ -834,15 +908,30 @@ class VegetationGenerator(private val seed: Long = SEED) {
             val nyv = ux
             val ha = max(0.5f, ra)
             val hb = max(0.5f, rb)
-            val sx = x0 - ux * ha * 0.6f
-            val sy = y0 - uy * ha * 0.6f
-            val ex = x1 + ux * hb * 0.6f
-            val ey = y1 + uy * hb * 0.6f
             reserve(4)
-            val a = vert(sx, sy, sx, sy, nxv * ha, nyv * ha, t0, t1, inten, w0)
-            val b = vert(sx, sy, sx, sy, -nxv * ha, -nyv * ha, t0, t1, inten, w0)
-            val c = vert(sx, sy, ex, ey, nxv * hb, nyv * hb, t0, t1, inten, w1)
-            val d = vert(sx, sy, ex, ey, -nxv * hb, -nyv * hb, t0, t1, inten, w1)
+            val a = vert(x0, y0, x0, y0, (nxv - ux * 0.6f) * ha, (nyv - uy * 0.6f) * ha, t0, t1, inten, w0, fa, ea)
+            val b = vert(x0, y0, x0, y0, (-nxv - ux * 0.6f) * ha, (-nyv - uy * 0.6f) * ha, t0, t1, inten, w0, fa, ea)
+            val c = vert(x0, y0, x1, y1, (nxv + ux * 0.6f) * hb, (nyv + uy * 0.6f) * hb, t0, t1, inten, w1, fb, eb)
+            val d = vert(x0, y0, x1, y1, (-nxv + ux * 0.6f) * hb, (-nyv + uy * 0.6f) * hb, t0, t1, inten, w1, fb, eb)
+            tri(a, b, c); tri(b, d, c)
+        }
+
+        /** Light band on one side ([side] ±1) of a thick stem, from 0.2 to 0.7 of its half-width; thickens with it. */
+        fun band(
+            x0: Float, y0: Float, x1: Float, y1: Float, ra: Float, rb: Float, side: Float, t0: Float, t1: Float, inten: Float,
+            w0: Float, w1: Float, fa: Float, fb: Float, ea: Float, eb: Float,
+        ) {
+            val dx = x1 - x0
+            val dy = y1 - y0
+            val l = hypot(dx, dy)
+            if (l < 1e-3f) return
+            val nxv = -dy / l * side
+            val nyv = dx / l * side
+            reserve(4)
+            val a = vert(x0, y0, x0, y0, nxv * ra * 0.2f, nyv * ra * 0.2f, t0, t1, inten, w0, fa, ea)
+            val b = vert(x0, y0, x0, y0, nxv * ra * 0.7f, nyv * ra * 0.7f, t0, t1, inten, w0, fa, ea)
+            val c = vert(x0, y0, x1, y1, nxv * rb * 0.2f, nyv * rb * 0.2f, t0, t1, inten, w1, fb, eb)
+            val d = vert(x0, y0, x1, y1, nxv * rb * 0.7f, nyv * rb * 0.7f, t0, t1, inten, w1, fb, eb)
             tri(a, b, c); tri(b, d, c)
         }
 

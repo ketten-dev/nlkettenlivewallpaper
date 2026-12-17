@@ -78,7 +78,21 @@ class RenderPipeline : Disposable {
 
     private fun requestVegetation() {
         if (artWidth <= 0 || dayKey == 0) return
-        veg.request(VegetationParams(artWidth, artHeight, hudPosition, dayKey, Biome.LOW_VEGETATION, pcb.layerPads.map { it.toList() }))
+        veg.request(VegetationParams(artWidth, artHeight, hudPosition, dayKey, Biome.LOW_VEGETATION, pcb.layerPads.map { it.toList() }, ledWindows()))
+    }
+
+    /** LEDs at neutral Δ as x, y, radius in art px: the lens and its halo, which layer 3 keeps clear of. */
+    private fun ledWindows(): List<Float> {
+        val p = pcb.ledPositions
+        val pts = ledLightPoints(0f, 0f)
+        val vpy = DepthModel.VP_Y * artHeight
+        val unit = artWidth / 540f
+        val out = ArrayList<Float>()
+        for (i in 0 until p.size / 3) {
+            val s = vpy / p[3 * i + 1]
+            out += pts[2 * i]; out += pts[2 * i + 1]; out += (PcbGenerator.LED_HALO_RADIUS + 3f) * unit * s
+        }
+        return out
     }
 
     /** Waits for the vegetation of the current scene (frame export, render tests). */

@@ -88,6 +88,8 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
                     VertexAttribute(VertexAttributes.Usage.Generic, 2, "a_time"),
                     VertexAttribute(VertexAttributes.Usage.Generic, 1, "a_intensity"),
                     VertexAttribute(VertexAttributes.Usage.Generic, 1, "a_wind"),
+                    VertexAttribute(VertexAttributes.Usage.Generic, 2, "a_grow"),
+                    VertexAttribute(VertexAttributes.Usage.Generic, 1, "a_rim"),
                 ).apply {
                     setVertices(c.vertices)
                     setIndices(c.indices)
@@ -107,6 +109,9 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         shader.bind()
         shader.setUniformMatrix("u_projTrans", projection)
         shader.setUniformf("u_v", v)
+        shader.setUniformf("u_base", GrowthClock.LAYER_BASE[layer])
+        shader.setUniformf("u_ledGain", LED_GAIN[layer])
+        shader.setUniformf("u_backlit", if (layer == 2) 1f else 0f)
         shader.setUniformf("u_shift", shiftX, shiftY)
         shader.setUniformf("u_led0", leds[0], leds[1])
         shader.setUniformf("u_led1", leds[2], leds[3])
@@ -128,5 +133,8 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
 
     private companion object {
         const val TAG = "KETTEN"
+
+        /** LED light per layer: far layer out of reach, middle lit from the front, near layer backlit. */
+        val LED_GAIN = floatArrayOf(0f, 1f, 1f)
     }
 }
