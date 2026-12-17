@@ -1,5 +1,6 @@
 package nl.ketten.livewallpaper.android
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -79,6 +80,8 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         Log.i(TAG, "event sources stopped")
     }
 
+    // Only system broadcasts are registered here; the export flag exists from API 33 and is passed there.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun register(receiver: BroadcastReceiver, filter: IntentFilter): Intent? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)

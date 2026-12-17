@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.11 |
+| **Versie** | 3.12 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -56,7 +56,7 @@ Een levend, organisch-elektronisch tafereel op het Android-startscherm (en optio
 
 ## 2. Architectuur
 
-LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 is ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag en desktop-preview. Alleen de Android-build en REQ-16 op het toestel moeten nog worden gecontroleerd.
+LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 is ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag en desktop-preview. De Android-build en lint zijn schoon; alleen REQ-16 op het toestel moet nog worden gecontroleerd.
 
 | Module | Verantwoordelijkheid | Belangrijkste klassen |
 |---|---|---|
@@ -482,7 +482,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 - **16 KB-pagina's:** de native libraries (LibGDX, FreeType) moeten 16 KB-pagina-uitlijning ondersteunen. Gebruik een LibGDX-versie waarvan de natives dat doen en controleer het met de APK Analyzer of de lint-check in Android Studio (REQ-26).
 - **Edge-to-edge:** `SettingsActivity` tekent edge-to-edge en verwerkt de systeem-insets (verplicht bij recente `targetSdk`).
 - **Talen:** Engels in `res/values/` (standaard en terugval voor alle andere talen) en Nederlands in `res/values-nl/`. Geen hardcoded UI-teksten. Voeg `android:localeConfig` toe (`res/xml/locales_config.xml`), zodat gebruikers vanaf Android 13 per app een taal kunnen kiezen.
-- **Iconen:** staan al in het skelet (fase 0), gemaakt met `tools/make_icon.py`; niet zelf hertekenen. Android: `android/res/mipmap-<dichtheid>/` (foreground en monochrome) plus `mipmap-anydpi-v26/ic_launcher.xml` en `ic_launcher_round.xml`, achtergrond `@color/ic_launcher_background` = `#000000`; de manifest verwijst naar `@mipmap/ic_launcher` en `@mipmap/ic_launcher_round`. Desktop: `lwjgl3/src/main/resources/ketten<grootte>.png`. Bronbestanden staan in `docs/brand/`. De wallpaper-thumbnail voor de wallpaperkiezer is een render-export van de app zelf (bioom `LOW_VEGETATION`, g = 0.8, avond).
+- **Iconen:** staan al in het skelet (fase 0), gemaakt met `tools/make_icon.py`; niet zelf hertekenen. Android: `android/res/mipmap-<dichtheid>/` (foreground en monochrome) plus `mipmap-anydpi-v26/ic_launcher.xml` en `ic_launcher_round.xml` (aapt eist `-v26` voor adaptieve iconen, ook bij minSdk 26), achtergrond `@color/ic_launcher_background` = `#000000`; de manifest verwijst naar `@mipmap/ic_launcher` en `@mipmap/ic_launcher_round`. Desktop: `lwjgl3/src/main/resources/ketten<grootte>.png`. Bronbestanden staan in `docs/brand/`. De wallpaper-thumbnail voor de wallpaperkiezer is een render-export van de app zelf (bioom `LOW_VEGETATION`, g = 0.8, avond).
 - **Privacy:** de enige gegevens die de app verstuurt, zijn coördinaten (2 decimalen) naar MET Norway en, bij een ingevulde plaatsnaam, die plaatsnaam naar de geocoder van het toestel. Dat gebeurt alleen bij live weer met toestemming. Er wordt niets anders verzameld of gedeeld. Houd dit in lijn met de privacyverklaring en het Data safety-formulier; meld in `docs/DECISIONS.md` als er iets aan verandert.
 
 ---
