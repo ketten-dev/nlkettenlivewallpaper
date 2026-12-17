@@ -30,6 +30,46 @@
         android:textColor="#589376"
         android:textSize="15sp" />
 
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:text="@string/amber_title"
+        android:textColor="#A7CFAF"
+        android:textSize="15sp" />
+
+    <RadioGroup
+        android:id="@+id/amber_group"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <RadioButton
+            android:id="@+id/amber_off"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:buttonTint="#589376"
+            android:text="@string/amber_off"
+            android:textColor="#E6F4E9" />
+
+        <RadioButton
+            android:id="@+id/amber_few"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:buttonTint="#589376"
+            android:text="@string/amber_few"
+            android:textColor="#E6F4E9" />
+
+        <RadioButton
+            android:id="@+id/amber_many"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:buttonTint="#589376"
+            android:text="@string/amber_many"
+            android:textColor="#E6F4E9" />
+    </RadioGroup>
+
     <Button
         android:id="@+id/set_wallpaper"
         android:layout_width="wrap_content"

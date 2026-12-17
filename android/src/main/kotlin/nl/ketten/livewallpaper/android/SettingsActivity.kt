@@ -7,8 +7,10 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
+import nl.ketten.livewallpaper.AmberHangers
 import nl.ketten.livewallpaper.R
 
 /**
@@ -21,6 +23,12 @@ class SettingsActivity : Activity() {
         setContentView(R.layout.activity_settings)
         findViewById<TextView>(R.id.version).text = getString(R.string.version_label, versionName())
         findViewById<Button>(R.id.set_wallpaper).setOnClickListener { openWallpaperPicker() }
+        val group = findViewById<RadioGroup>(R.id.amber_group)
+        val ids = mapOf(AmberHangers.OFF to R.id.amber_off, AmberHangers.FEW to R.id.amber_few, AmberHangers.MANY to R.id.amber_many)
+        group.check(ids.getValue(Settings.amberHangers(this)))
+        group.setOnCheckedChangeListener { _, id ->
+            ids.entries.firstOrNull { it.value == id }?.let { Settings.setAmberHangers(this, it.key) }
+        }
     }
 
     /** REQ-29: opens the system picker with KETTEN already selected. */

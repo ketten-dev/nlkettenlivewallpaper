@@ -27,6 +27,10 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
 
     /** Pad positions per vegetation layer of the current board (for phase 4). */
     var layerPads: Array<FloatArray> = emptyArray()
+
+    /** Daylight of the time mode (SDD §6.6): dims the board and the bodies, not the LEDs and their light. */
+    var daylight = 1f
+    var traceEnds = FloatArray(0)
         private set
 
     fun resize(w: Int, h: Int) {
@@ -49,12 +53,13 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
         layerPads = g.layerPads
         parts = g.parts
         ledPositions = g.ledPositions
+        traceEnds = g.traceEnds
         Gdx.app.log("KETTEN", "PCB ${w}x$h: ${g.vertices.size / PcbGenerator.FLOATS_PER_VERTEX} vertices")
     }
 
     /** The board and the LED glow (added to what lies under it). [deltaX], [deltaY]: Δ in whole art pixels. */
     fun drawBoard(deltaX: Float, deltaY: Float, leds: Boolean) {
-        drawRange(deltaX, deltaY, 0, parts[PcbGeometry.GLOW])
+        drawRange(deltaX, deltaY, 0, parts[PcbGeometry.GLOW], light = daylight)
         if (leds) {
             Gdx.gl.glEnable(GL20.GL_BLEND)
             Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE)
@@ -65,12 +70,12 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
 
     /** Component bodies behind plant layer 2 (all of them stand in front of layer 1). */
     fun drawBack(deltaX: Float, deltaY: Float) {
-        drawRange(deltaX, deltaY, parts[PcbGeometry.BACK], parts[PcbGeometry.FRONT] - parts[PcbGeometry.BACK])
+        drawRange(deltaX, deltaY, parts[PcbGeometry.BACK], parts[PcbGeometry.FRONT] - parts[PcbGeometry.BACK], light = daylight)
     }
 
     /** Bodies in front of plant layer 2 and the LEDs (on or off): drawn after that layer (phase 4). */
     fun drawFront(deltaX: Float, deltaY: Float, leds: Boolean) {
-        drawRange(deltaX, deltaY, parts[PcbGeometry.FRONT], parts[PcbGeometry.LED_ON] - parts[PcbGeometry.FRONT])
+        drawRange(deltaX, deltaY, parts[PcbGeometry.FRONT], parts[PcbGeometry.LED_ON] - parts[PcbGeometry.FRONT], light = daylight)
         if (leds) {
             drawRange(deltaX, deltaY, parts[PcbGeometry.LED_ON], parts[PcbGeometry.LED_OFF] - parts[PcbGeometry.LED_ON])
             Gdx.gl.glEnable(GL20.GL_BLEND)
@@ -78,11 +83,11 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
             drawRange(deltaX, deltaY, parts[PcbGeometry.HALO], parts[PcbGeometry.END] - parts[PcbGeometry.HALO], blend = true)
             Gdx.gl.glDisable(GL20.GL_BLEND)
         } else {
-            drawRange(deltaX, deltaY, parts[PcbGeometry.LED_OFF], parts[PcbGeometry.HALO] - parts[PcbGeometry.LED_OFF])
+            drawRange(deltaX, deltaY, parts[PcbGeometry.LED_OFF], parts[PcbGeometry.HALO] - parts[PcbGeometry.LED_OFF], light = daylight)
         }
     }
 
-    private fun drawRange(deltaX: Float, deltaY: Float, offset: Int, count: Int, blend: Boolean = false) {
+    private fun drawRange(deltaX: Float, deltaY: Float, offset: Int, count: Int, blend: Boolean = false, light: Float = 1f) {
         val m = mesh ?: return
         if (count <= 0) return
         if (!blend) Gdx.gl.glDisable(GL20.GL_BLEND)
@@ -90,6 +95,7 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
         shader.setUniformMatrix("u_projTrans", projection)
         shader.setUniformf("u_vp0", DepthModel.VP_X * artW, DepthModel.VP_Y * artH)
         shader.setUniformf("u_delta", deltaX, deltaY)
+        shader.setUniformf("u_light", light)
         m.render(shader, GL20.GL_TRIANGLES, offset, count)
     }
 

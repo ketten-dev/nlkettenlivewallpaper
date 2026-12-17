@@ -285,3 +285,20 @@ tasks.register('renderTests', JavaExec) {
   }
   if (os.contains('mac')) jvmArgs += "-XstartOnFirstThread"
 }
+
+// Look development: renders the frames of a spec file (default tools/preview.json) to build/preview, no checks.
+// ./gradlew lwjgl3:preview [-Pspec=path/to/spec.json]
+tasks.register('preview', JavaExec) {
+  group = 'application'
+  description = 'Renders a few frames from a spec file to build/preview (look development).'
+  dependsOn 'classes'
+  mainClass = application.mainClass
+  classpath = sourceSets.main.runtimeClasspath
+  workingDir = rootProject.file('assets').path
+  args '--export', rootProject.file(project.findProperty('spec') ?: 'tools/preview.json').path, '--out', rootProject.file('build/preview').path
+  if (JavaVersion.current().isJava9Compatible()) {
+    jvmArgs += "--enable-native-access=ALL-UNNAMED"
+    jvmArgs += "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"
+  }
+  if (os.contains('mac')) jvmArgs += "-XstartOnFirstThread"
+}

@@ -57,6 +57,25 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     /** The two LEDs on the PCB (setting `leds_enabled`, SDD §3.3; the settings screen follows in phase 6). */
     var ledsOn = true
 
+    /** Wind and season particles (settings `wind_enabled`, `particles_enabled`; SDD §3.3). */
+    var windEnabled = true
+    var particlesEnabled = true
+
+    /** Night dimming 0 … 0.7 (setting `night_dim`). */
+    var nightDim = SceneClock.NIGHT_DIM_DEFAULT
+
+    /** null = AUTO, the season from the date (setting `season_mode`). */
+    var seasonOverride: Season? = null
+
+    /** Season and time mode of the current state; refreshed with the texts. */
+    var season = Season.WINTER
+        private set
+    var timeMode = TimeMode.DAY
+        private set
+
+    /** Hanging amber charms (setting `amber_hangers`). */
+    var amberHangers = AmberHangers.FEW
+
     private var pipeline: RenderPipeline? = null
     private var screenWidth = 0
     private var screenHeight = 0
@@ -71,6 +90,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         }
         screenWidth = Gdx.graphics.backBufferWidth
         screenHeight = Gdx.graphics.backBufferHeight
+        amberHangers = platform.amberHangers()
         configure(screenWidth, screenHeight)
         refreshTexts()
         platform.attach(this)
@@ -85,11 +105,27 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         Gdx.graphics.requestRendering()
     }
 
+    /** Frame export: the animation time of the frame (wind phase); null = running time. */
+    var animationTimeOverride: Double? = null
+
+    /** Frame ceiling while animating (setting `max_fps`: 15, 20 or 30). */
+    var maxFps = 20
+
+    private var lastFrameNanos = 0L
+
     override fun render() {
         framesRendered++
         val p = pipeline ?: return
+        p.windOn = windEnabled
+        p.particlesOn = particlesEnabled
+        // Animation (SDD §7): time runs only while frames are drawn, steps capped at 0.1 s.
+        val now = System.nanoTime()
+        val dt = if (lastFrameNanos == 0L) 0f else ((now - lastFrameNanos) / 1e9f).coerceIn(0f, 0.1f)
+        lastFrameNanos = now
+        if (p.animated) p.step(dt)
         p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
         p.renderPalette()
+        if (visible && p.animated) platform.requestFrameIn(1000L / maxFps.coerceIn(15, 30))
     }
 
     /** Δ of the depth model (SDD §5.2). In the wallpaper picker the swipe is neutral. */
@@ -122,6 +158,9 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         configure(width, height)
         refreshTexts()
         p.awaitVegetation()
+        p.windOn = windEnabled
+        p.particlesOn = particlesEnabled
+        animationTimeOverride?.let { p.windTime = it }
         p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
         lastVegetationTop = p.vegetationTop(deltaY(p))
         lastLedPoints = p.ledLightPoints(deltaX(p), deltaY(p)).copyOf()
@@ -148,7 +187,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val p = pipeline ?: return
         p.testPattern = testPattern
         p.drawHud = !hudHidden
-        p.configure(w, h, pixelSize(), hudPosition)
+        p.configure(w, h, pixelSize(), hudPosition, amberHangers)
     }
 
     // ---- WallpaperEvents: may arrive on any thread ----
@@ -171,7 +210,13 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         this.visible = visible
         if (visible) {
             Gdx.app.log(TAG, "visible; frames rendered while hidden: ${framesRendered - framesAtHide}")
-            onGlThread { refreshTexts() }
+            val amber = platform.amberHangers()
+            onGlThread {
+                // A changed setting regenerates the vegetation (same day, same seed otherwise).
+                if (amber != amberHangers) { amberHangers = amber; configure(screenWidth, screenHeight) }
+                lastFrameNanos = 0L
+                refreshTexts()
+            }
         } else {
             framesAtHide = framesRendered
             Gdx.app.log(TAG, "hidden; rendering stops")
@@ -204,8 +249,11 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val now = fixedTime ?: LocalDateTime.now()
         growth = growthOverride ?: GrowthClock.growth(now)
         dayKey = GrowthClock.dayKey(now)
+        timeMode = SceneClock.timeMode(now.toLocalTime())
+        season = seasonOverride ?: SceneClock.season(now.toLocalDate())
         pipeline?.let {
             it.growth = growth
+            it.setScene(SceneClock.daylight(timeMode, nightDim), season, timeMode)
             it.setDay(dayKey)
         }
         pipeline?.hud?.setTexts(

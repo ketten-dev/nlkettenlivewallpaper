@@ -3,6 +3,7 @@ package nl.ketten.livewallpaper
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Mesh
+import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.VertexAttribute
 import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
@@ -25,14 +26,29 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         Gdx.files.internal("shaders/veg.vert"), Gdx.files.internal("shaders/veg.frag")
     ).also { if (!it.isCompiled) throw GdxRuntimeException("vegetation shader: " + it.log) }
     private val projection = Matrix4()
+
+    /** Drawn parts of the plants (route 1 of the look): leaves, fern, bud, trunk and stem textures. */
+    val atlas = Texture(Gdx.files.internal("veg/atlas.png"), true).apply {
+        setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear)
+        setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge)
+    }
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "ketten-vegetation").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
     }
     private var meshes: Array<Array<Mesh>> = Array(DepthModel.LAYER_DEPTHS.size) { emptyArray() }
     private var current: VegetationParams? = null
 
-    /** Mosaic unit in art px: tiles of 2 units with a joint of 1, on every screen the same physical size. */
-    private var mosaic = 1
+    /** Light of the scene (phase 5): daylight of the time mode (SDD §6.6) and the season factor (§6.4). */
+    var daylight = 1f
+    var seasonLight = 1f
+
+    /** Wind (SDD §6.3): running time in seconds and whether it blows. */
+    var windTime = 0.0
+    var windOn = false
+
+    /** Screen pixels per art pixel, set by the pipeline before the upload. */
+    var scaleOverride = 1f
+    private var scale = 1f
 
     @Volatile private var requested: VegetationParams? = null
     @Volatile private var finished: Pair<VegetationParams, VegetationGeometry?>? = null
@@ -76,7 +92,8 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         finished = null
         if (f.first != requested) return
         projection.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
-        mosaic = maxOf(1, Math.round(minOf(artW.toFloat(), artH * 0.5f) / 540f))
+        // Screen pixels per art pixel: the scene FBO has the screen size.
+        scale = scaleOverride
         disposeMeshes()
         val g = f.second
         geometry = g
@@ -94,6 +111,10 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
                     VertexAttribute(VertexAttributes.Usage.Generic, 1, "a_wind"),
                     VertexAttribute(VertexAttributes.Usage.Generic, 2, "a_grow"),
                     VertexAttribute(VertexAttributes.Usage.Generic, 1, "a_rim"),
+                    VertexAttribute(VertexAttributes.Usage.Generic, 3, "a_local"),
+                    VertexAttribute(VertexAttributes.Usage.Generic, 2, "a_uv"),
+                    VertexAttribute(VertexAttributes.Usage.Generic, 4, "a_region"),
+                    VertexAttribute(VertexAttributes.Usage.Generic, 1, "a_emit"),
                 ).apply {
                     setVertices(c.vertices)
                     setIndices(c.indices)
@@ -110,19 +131,25 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         val list = meshes.getOrNull(layer) ?: return
         if (list.isEmpty()) return
         Gdx.gl.glDisable(GL20.GL_BLEND)
+        atlas.bind(0)
         shader.bind()
+        shader.setUniformi("u_atlas", 0)
         shader.setUniformMatrix("u_projTrans", projection)
         shader.setUniformf("u_v", v)
         shader.setUniformf("u_base", GrowthClock.LAYER_BASE[layer])
         shader.setUniformf("u_ledGain", LED_GAIN[layer])
-        shader.setUniformf("u_backlit", if (layer == DepthModel.NEAR) 1f else 0f)
+        shader.setUniformf("u_ambient", AMBIENT[layer] * daylight * seasonLight)
+        shader.setUniformf("u_emitLight", 0.75f + 0.25f * daylight)
+        val phase = (windTime * WIND_OMEGA[layer] + 1.3 * layer) % (2.0 * Math.PI)
+        val gust = 0.7f + 0.3f * kotlin.math.sin((windTime * 0.31 + layer).toFloat())
+        shader.setUniformf("u_windPhase", phase.toFloat())
+        shader.setUniformf("u_windAmp", if (windOn) VegetationGenerator.WIND_BASE * VegetationGenerator.WIND_FACTOR[layer] * gust else 0f)
         shader.setUniformf("u_shift", shiftX, shiftY)
-        shader.setUniformf("u_shiftPx", shiftX, shiftY)
-        shader.setUniformf("u_cell", 3f * mosaic)
-        shader.setUniformf("u_gap", mosaic.toFloat())
+        shader.setUniformf("u_scale", scale)
+        shader.setUniformf("u_sparkle", if (layer >= DepthModel.MIDDLE) 1f else 0f)
         shader.setUniformf("u_led0", leds[0], leds[1])
         shader.setUniformf("u_led1", leds[2], leds[3])
-        shader.setUniformf("u_ledR", ledRadius)
+        shader.setUniformf("u_ledR", ledRadius * LED_REACH)
         shader.setUniformf("u_ledOn", if (ledsOn) 1f else 0f)
         for (m in list) m.render(shader, GL20.GL_TRIANGLES)
     }
@@ -136,12 +163,24 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         executor.shutdownNow()
         disposeMeshes()
         shader.dispose()
+        atlas.dispose()
     }
 
     private companion object {
         const val TAG = "KETTEN"
 
-        /** LED light per layer: background out of reach, middle lit from the front, near layer backlit. */
-        val LED_GAIN = floatArrayOf(0f, 0f, 0f, 1f, 1f)
+        /**
+         * Light model (phase 5): share of the ambient light per layer, and how strongly the LEDs light it. The far
+         * layers live on ambient light alone; the front ones get much of their light from the LEDs, so they go dark
+         * when the LEDs are off.
+         */
+        val AMBIENT = floatArrayOf(1f, 1f, 1f, 0.75f, 0.55f)
+        val LED_GAIN = floatArrayOf(0f, 0f, 0.15f, 0.7f, 1.1f)
+
+        /** R of the LED falloff 1 / (1 + (d / R)²) relative to the pipeline's light radius. */
+        const val LED_REACH = 1.6f
+
+        /** Wind ω per layer (rad/s): slow in the depth, quicker up front. */
+        val WIND_OMEGA = doubleArrayOf(1.2, 1.3, 1.45, 1.75, 2.0)
     }
 }

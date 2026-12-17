@@ -1,12 +1,10 @@
-// Vegetation into the intensity FBO, after the original KETTEN artwork:
-// - Intensity: negative values in the mesh are amber accents, written as (I, 0, 0); the palette pass gives them
-//   the amber ramp. Green parts are written grey.
-// - LED light (SDD §6.2): + 0.35 · gain · response · max(0, 1 − distance / R) per LED on green parts, never above
-//   0.85. Layer 2 stands behind the LEDs and is lit from the front; layer 3 stands in front of them and is backlit:
-//   edges and thin stems glow, leaf fills let a little through (u_backlit). Layer 1 is too far away (gain 0).
-// - Mosaic: the plants are built from tiles of (cell − gap) art pixels with dark joints, like an LED matrix. The
-//   grid moves with the layer, so a plant keeps its tiles when the layer shifts.
-// gl_FragCoord is in art pixels: the FBO has the art resolution.
+// Vegetation into the intensity FBO, after the original KETTEN artwork (SDD §6.2, phase 5 light model).
+// - Intensity: the mesh gives each part its brightness (its "albedo"); negative values are amber, written as
+//   (I, 0, 0). Drawn parts (atlas) take the texel as brightness, times the part's gain.
+// - Light: a part that glows by itself (v_emit 1: nodes, buds, charms, sparks) keeps most of its light; everything
+//   else is lit: by the ambient light of its layer (time of day × season) and by the two LEDs, a soft falloff
+//   1 / (1 + (d / R)²) around each LED. With the LEDs off, what stood in their light goes dark.
+// gl_FragCoord is in screen pixels (the FBO has the screen size); LED points are in art px, u_scale converts.
 #ifdef GL_ES
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -16,24 +14,45 @@ precision mediump float;
 #endif
 varying float v_intensity;
 varying float v_rim;
+varying vec2 v_local;
+varying float v_across;
+varying vec2 v_uv;
+varying vec4 v_region;
+varying float v_emit;
+uniform sampler2D u_atlas;
 uniform vec2 u_led0;
 uniform vec2 u_led1;
 uniform float u_ledR;
 uniform float u_ledOn;
 uniform float u_ledGain;
-uniform float u_backlit;
-uniform vec2 u_shiftPx;
-uniform float u_cell;
-uniform float u_gap;
+uniform float u_ambient;     // ambient light of this layer: layer share × daylight × season
+uniform float u_emitLight;   // how much of their own light glowing parts keep (time of day)
+uniform float u_scale;
+uniform float u_sparkle;
 
 void main() {
+    vec2 art = gl_FragCoord.xy / u_scale;
+    vec2 d0 = (art - u_led0) / u_ledR;
+    vec2 d1 = (art - u_led1) / u_ledR;
+    float led = u_ledOn * u_ledGain * (1.0 / (1.0 + dot(d0, d0)) + 1.0 / (1.0 + dot(d1, d1)));
+    float light = v_emit > 0.5 ? u_emitLight + 0.3 * led : u_ambient + led;
     float amber = v_intensity < 0.0 ? 1.0 : 0.0;
     float i = abs(v_intensity);
-    float l = max(0.0, 1.0 - distance(gl_FragCoord.xy, u_led0) / u_ledR)
-            + max(0.0, 1.0 - distance(gl_FragCoord.xy, u_led1) / u_ledR);
-    float response = mix(1.0, v_rim, u_backlit);
-    i = min(i + (1.0 - amber) * 0.35 * u_ledOn * u_ledGain * response * l, max(i, 0.85));
-    vec2 c = mod(floor(gl_FragCoord.xy) - u_shiftPx, u_cell);
-    if (c.x >= u_cell - u_gap || c.y >= u_cell - u_gap) i *= 0.3;
+    if (v_region.z > 0.0) {
+        // Drawn part: the drawing has its own shading and dots; empty texels let what lies behind show.
+        vec2 uv = v_region.xy + v_region.zw * vec2(clamp(v_uv.x, 0.0, 1.0), fract(v_uv.y));
+        vec4 t = texture2D(u_atlas, uv);
+        float ta = max(amber, t.r > t.g + 0.1 ? 1.0 : 0.0);
+        float ti = max(t.r, t.g);
+        if (ti < 0.06) discard;
+        float di = min(ti * i * light, 1.0);
+        gl_FragColor = ta > 0.5 ? vec4(di, 0.0, 0.0, 1.0) : vec4(di, di, di, 1.0);
+        return;
+    }
+    // Round: light falls off towards the edges of every stem, leaf and bud, a little brighter on one side.
+    float vn = clamp(v_across, -1.0, 1.0);
+    float shade = (0.45 + 0.55 * sqrt(max(0.0, 1.0 - vn * vn))) * (1.0 + 0.18 * vn);
+    i *= mix(mix(1.0, shade, 0.5), shade, u_sparkle);
+    i = min(i * light, 0.95);
     gl_FragColor = amber > 0.5 ? vec4(i, 0.0, 0.0, 1.0) : vec4(i, i, i, 1.0);
 }

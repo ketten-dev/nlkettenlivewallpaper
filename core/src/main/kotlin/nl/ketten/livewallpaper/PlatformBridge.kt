@@ -11,6 +11,24 @@ interface PlatformBridge {
      * delivers nothing, so nothing wakes up (SDD §3.1, §7).
      */
     fun attach(events: WallpaperEvents)
+
+    /**
+     * Asks for one more frame after [delayMs] (the animation tier of SDD §7: wind and particles at max_fps). Called
+     * after every animated frame while visible; when hidden nothing is asked, so nothing wakes up.
+     */
+    fun requestFrameIn(delayMs: Long) {
+        if (!frameTask.isScheduled) com.badlogic.gdx.utils.Timer.schedule(frameTask, delayMs / 1000f)
+    }
+
+    /** The amber charms setting; read again each time the wallpaper becomes visible. */
+    fun amberHangers(): AmberHangers = AmberHangers.FEW
+}
+
+/** One reused timer task for [PlatformBridge.requestFrameIn]: no allocation per frame. */
+private val frameTask = object : com.badlogic.gdx.utils.Timer.Task() {
+    override fun run() {
+        com.badlogic.gdx.Gdx.graphics.requestRendering()
+    }
 }
 
 /** Events the platform pushes into the wallpaper. Safe to call from any thread. */

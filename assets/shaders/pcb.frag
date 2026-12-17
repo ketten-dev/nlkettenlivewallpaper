@@ -3,7 +3,9 @@
 precision mediump float;
 #endif
 varying float v_intensity;
+uniform float u_light;      // daylight (SDD §6.6) on board and bodies; 1 for the LEDs and their light
 
 void main() {
-    gl_FragColor = vec4(v_intensity, v_intensity, v_intensity, 1.0);
+    float i = v_intensity * u_light;
+    gl_FragColor = vec4(i, i, i, 1.0);
 }

@@ -93,6 +93,9 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         val halo = MeshOut(vpx, vpy)
         val ledPositions = ArrayList<Float>()
 
+        /** Ends of the buses near the horizon: x, d of the middle of each bus (board). */
+        val traceEnds = ArrayList<Float>()
+
         // Clearance grid over the detail region; 0 = free, otherwise the id of what lies there.
         val g = 3f * k
         val gx0 = vpx - (0.5f * w + margin) * Z_DETAIL
@@ -272,6 +275,10 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 trace(pts, id)
                 if (ended) via(pts.last().x, pts.last().d, id)
             }
+            // The middle of the bus end: the vegetation in the depth runs forward to meet it.
+            val ends = members.map { it[last] }
+            traceEnds += ends.map { it.x }.average().toFloat()
+            traceEnds += ends.map { it.d }.average().toFloat()
         }
 
         fun offset(pts: List<P>, o: Float): List<P> = pts.indices.map { i ->
@@ -302,6 +309,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
             val half = halfVisible(d)
             val ro = 2.8f * k
             val list = ArrayList<Float>()
+            val ids = ArrayList<Int>()
             var x = vpx - half + rnd.range(0f, 0.04f * w)
             while (x < vpx + half) {
                 var px = x
@@ -318,6 +326,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                     pads.ring(px, d, ro, 1.3f * k, padTint(d), square = false)
                     markRect(px - ro, d - ro, px + ro, d + ro, id)
                     list += px
+                    ids += id
                     if (d < dDetail && rnd.chance(0.5f)) {
                         val r = rnd.float()
                         when {
@@ -329,7 +338,55 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 }
                 x = max(x, px) + rnd.range(0.04f, 0.09f) * w * sqrt(z)
             }
+            if (li == DepthModel.NEAR) for (u in DepthModel.HERO_FEET) {
+                // The pad the vegetation chooses for a main trunk (nearest on the screen): a large socket with traces
+                // fanning out from it, in place of roots.
+                val s = 1f / z
+                val i = list.indices.minByOrNull { abs(vpx + (list[it] - vpx) * s - u * w) } ?: continue
+                heroSocket(list[i], d, ids[i])
+            }
             list.toFloatArray()
+        }
+
+        /** A trunk socket: a large ring and traces running out from it towards the viewer, sideways and back. */
+        fun heroSocket(px: Float, d: Float, id: Int) {
+            // Wider than the trunk foot, so the ring and the traces leaving it stay visible around the trunk.
+            val ro = 22f * k
+            pads.ring(px, d, ro, 2.4f * k, Palette.tint(4), square = false)
+            pads.ring(px, d, ro * 0.7f, 1.2f * k, Palette.tint(3), square = false)
+            markRect(px - ro, d - ro, px + ro, d + ro, id)
+            // Bright traces fan out from the socket over the board: straight, one 45° jog, a via at the end. They
+            // are drawn over whatever lies there, so the feeding of the trunk always reads.
+            val outward = if (px < vpx) -1f else 1f
+            val dirs = listOf(
+                0f to -1f, 0.7f * outward to -0.7f, -0.7f * outward to -0.7f, outward to 0f, -outward to 0f,
+                0.7f * outward to 0.7f, 0f to 1f, -0.7f * outward to 0.7f,
+            )
+            for ((ex, ed) in dirs) {
+                val l = hypot(ex, ed)
+                val ux = ex / l
+                val ud = ed / l
+                val sx = px + ux * ro
+                val sd = d + ud * ro
+                val l1 = rnd.range(8f, 22f) * k
+                val mx = sx + ux * l1
+                val md = sd + ud * l1
+                // Jog 45° to one side, then run on.
+                val turn = if (rnd.chance(0.5f)) 0.785f else -0.785f
+                val jx = ux * cos(turn) - ud * sin(turn)
+                val jd = ux * sin(turn) + ud * cos(turn)
+                val l2 = rnd.range(6f, 14f) * k
+                val qx = mx + jx * l2
+                val qd = md + jd * l2
+                val l3 = rnd.range(10f, 40f) * k
+                val ex2 = qx + ux * l3
+                val ed2 = (qd + ud * l3).coerceAtLeast(dNear)
+                for ((p, q) in listOf(P(px + ux * ro * 0.7f, d + ud * ro * 0.7f) to P(sx, sd), P(sx, sd) to P(mx, md), P(mx, md) to P(qx, qd), P(qx, qd) to P(ex2, ed2))) {
+                    copper.segment(p.x, p.d, q.x, q.d, traceW * 1.2f, Palette.tint(4))
+                    markSegment(p.x, p.d, q.x, q.d, id)
+                }
+                pads.ring(ex2, ed2, 2.4f * k, 1f * k, Palette.tint(4), square = false)
+            }
         }
 
         // ---------------------------------------------------------------- footprints
@@ -808,7 +865,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 vo += lv.size
                 io += li.size
             }
-            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 11), glowVertices, haloVertices, ledPositions.toFloatArray())
+            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 11), glowVertices, haloVertices, ledPositions.toFloatArray(), traceEnds.toFloatArray())
         }
     }
 
@@ -1145,6 +1202,8 @@ class PcbGeometry(
      * Project with the depth model: s = VP0.y / d, screen = VP0 + ((x, h) − VP0)·s + round((1 − s)·Δ).
      */
     val ledPositions: FloatArray = FloatArray(0),
+    /** Bus ends near the horizon, x, d per bus (board); the far vegetation grows towards them. */
+    val traceEnds: FloatArray = FloatArray(0),
 ) {
     val frontIndexStart get() = parts[FRONT]
 

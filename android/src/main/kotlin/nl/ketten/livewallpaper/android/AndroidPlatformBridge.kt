@@ -7,7 +7,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import com.badlogic.gdx.Gdx
+import nl.ketten.livewallpaper.AmberHangers
 import nl.ketten.livewallpaper.PlatformBridge
 import nl.ketten.livewallpaper.WallpaperEvents
 
@@ -32,6 +36,18 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         }
     }
 
+    /** Animation frames (SDD §7): one reused runnable on the main looper, no extra thread, nothing while hidden. */
+    private val handler = Handler(Looper.getMainLooper())
+    private val frame = Runnable { if (visible) Gdx.graphics.requestRendering() }
+
+    override fun requestFrameIn(delayMs: Long) {
+        if (!visible) return
+        handler.removeCallbacks(frame)
+        handler.postDelayed(frame, delayMs)
+    }
+
+    override fun amberHangers(): AmberHangers = Settings.amberHangers(context)
+
     override fun languageCode(): String = context.resources.configuration.locales[0].language
 
     override fun attach(events: WallpaperEvents) {
@@ -50,6 +66,7 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
             events?.visibilityChanged(true)
             startSources()
         } else {
+            handler.removeCallbacks(frame)
             stopSources()
             events?.visibilityChanged(false)
         }

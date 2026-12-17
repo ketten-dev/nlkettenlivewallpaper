@@ -1,4 +1,5 @@
-// Palette pass (SDD §4.2): a full-screen quad. All work happens in palette.frag.
+// Full-screen passes of the glow pipeline. All work happens in the fragment shaders, which address texels through
+// gl_FragCoord, so no texture coordinates (and no flips) are involved.
 attribute vec4 a_position;
 attribute vec2 a_texCoord0;
 uniform mat4 u_projTrans;

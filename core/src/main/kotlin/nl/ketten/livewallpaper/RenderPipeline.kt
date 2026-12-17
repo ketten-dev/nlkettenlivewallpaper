@@ -8,18 +8,24 @@ import com.badlogic.gdx.graphics.glutils.FrameBuffer
 import com.badlogic.gdx.utils.Disposable
 
 /**
- * SDD §4.2: scene pass into an intensity FBO at art resolution, then the palette pass to the output.
+ * Scene pass into an intensity FBO at full screen resolution (the geometry is laid out in art pixels and drawn sharp),
+ * then glow and colour (GlowPass), after the original KETTEN artwork.
  * Scene, back to front: PCB, vegetation layer 1, bodies behind layer 2, layer 2, bodies in front of it and the
  * LEDs, layer 3, HUD; optionally the test figure.
  */
 class RenderPipeline : Disposable {
     val hud = HudRenderer()
-    private val palette = PalettePass()
+    private val glow = GlowPass()
     private val pattern = TestPattern()
     private val pcb = PcbRenderer()
     private val veg = VegetationRenderer()
+    private val particles = ParticleRenderer()
+    private var timeMode = TimeMode.DAY
+    private var daylight = 1f
     private val ledPoints = FloatArray(4)
     private var hudPosition = HudPosition.LOW
+    private var amber = AmberHangers.FEW
+    private var season = Season.WINTER
     private var dayKey = 0
     private var fbo: FrameBuffer? = null
 
@@ -32,6 +38,50 @@ class RenderPipeline : Disposable {
 
     /** Growth g of the day cycle (SDD §6.1). */
     var growth = 1f
+
+    /** Wind (SDD §6.3): running animation time in seconds, and whether it blows. */
+    var windTime: Double
+        get() = veg.windTime
+        set(value) { veg.windTime = value }
+    var windOn: Boolean
+        get() = veg.windOn
+        set(value) { veg.windOn = value }
+
+    /**
+     * Light and season of the scene (phase 5): [daylight] of the time mode dims board and plants, [season] changes
+     * the vegetation (a new season regenerates it).
+     */
+    fun setScene(daylight: Float, season: Season, mode: TimeMode) {
+        pcb.daylight = daylight
+        veg.daylight = daylight
+        veg.seasonLight = SceneClock.seasonLight(season)
+        val changed = season != this.season || mode != timeMode || daylight != this.daylight
+        this.daylight = daylight
+        timeMode = mode
+        if (season != this.season) {
+            this.season = season
+            requestVegetation()
+        }
+        if (changed) resetParticles()
+    }
+
+    /** Season particles (setting `particles_enabled`). */
+    var particlesOn = true
+
+    /** True while something moves on its own: then the app renders at max_fps (SDD §7). */
+    val animated get() = windOn || (particlesOn && particles.system.active)
+
+    /** Advances the animation by [dt] seconds (capped at 0.1 s). */
+    fun step(dt: Float) {
+        val d = minOf(dt, 0.1f)
+        windTime += d
+        if (particlesOn) particles.system.update(d)
+    }
+
+    private fun resetParticles() {
+        if (artWidth <= 0) return
+        particles.system.reset(season, timeMode, daylight, artWidth, artHeight, HudLayout.blockBounds(hudPosition, artWidth, artHeight), dayKey.toLong() * 31 + season.ordinal)
+    }
 
     /** Draw the HUD block; off only in render tests of the free zone (REQ-06). */
     var drawHud = true
@@ -46,11 +96,13 @@ class RenderPipeline : Disposable {
     }
 
     /** Output size in pixels and art-pixel size. Rebuilds the FBO only when something changed. */
-    fun configure(outW: Int, outH: Int, pixelSize: Int, hudPosition: HudPosition) {
+    fun configure(outW: Int, outH: Int, pixelSize: Int, hudPosition: HudPosition, amber: AmberHangers = AmberHangers.FEW) {
         hud.setPosition(hudPosition)
         this.hudPosition = hudPosition
+        this.amber = amber
         if (outW <= 0 || outH <= 0) return
         if (outW == outWidth && outH == outHeight && pixelSize == this.pixelSize && fbo != null) {
+            resetParticles()
             requestVegetation()
             return
         }
@@ -60,11 +112,14 @@ class RenderPipeline : Disposable {
         artWidth = PixelGrid.artSize(outW, pixelSize)
         artHeight = PixelGrid.artSize(outH, pixelSize)
         fbo?.dispose()
-        fbo = FrameBuffer(Pixmap.Format.RGBA8888, artWidth, artHeight, false).also {
-            it.colorBufferTexture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest)
+        fbo = FrameBuffer(Pixmap.Format.RGBA8888, outW, outH, false).also {
+            it.colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
+        glow.resize(outW, outH)
         hud.resize(artWidth, artHeight)
+        veg.scaleOverride = pixelSize.toFloat()
         pcb.resize(artWidth, artHeight)
+        resetParticles()
         Gdx.app.log(TAG, "output ${outW}x$outH, pixelSize $pixelSize, art ${artWidth}x$artHeight")
         requestVegetation()
     }
@@ -78,7 +133,16 @@ class RenderPipeline : Disposable {
 
     private fun requestVegetation() {
         if (artWidth <= 0 || dayKey == 0) return
-        veg.request(VegetationParams(artWidth, artHeight, hudPosition, dayKey, Biome.LOW_VEGETATION, pcb.layerPads.map { it.toList() }, ledWindows()))
+        veg.request(VegetationParams(artWidth, artHeight, hudPosition, dayKey, Biome.LOW_VEGETATION, pcb.layerPads.map { it.toList() }, ledWindows(), amber, traceEnds(), season))
+    }
+
+    /** Bus ends as x (front plane) and depth s, for the vegetation that grows towards them. */
+    private fun traceEnds(): List<Float> {
+        val e = pcb.traceEnds
+        val vpy = DepthModel.VP_Y * artHeight
+        val out = ArrayList<Float>()
+        for (i in 0 until e.size / 2) { out += e[2 * i]; out += vpy / e[2 * i + 1] }
+        return out
     }
 
     /** LEDs at neutral Δ as x, y, radius in art px: the lens and its halo, which layer 3 keeps clear of. */
@@ -144,9 +208,11 @@ class RenderPipeline : Disposable {
         drawLayer(DepthModel.MIDDLE, deltaX, deltaY, light, r, leds)
         pcb.drawFront(deltaX, deltaY, leds)
         drawLayer(DepthModel.NEAR, deltaX, deltaY, light, r, leds)
+        if (particlesOn) particles.draw(artWidth, artHeight, veg.atlas)
         if (testPattern) pattern.draw(artWidth, artHeight)
         if (drawHud) hud.draw()
         f.end()
+        glow.computeGlow(f.colorBufferTexture)
     }
 
     private fun drawLayer(i: Int, deltaX: Float, deltaY: Float, light: FloatArray, r: Float, leds: Boolean) {
@@ -154,19 +220,20 @@ class RenderPipeline : Disposable {
         veg.draw(i, GrowthClock.layerVisible(growth, i), DepthModel.displacement(s, deltaX), DepthModel.displacement(s, deltaY), light, r, leds)
     }
 
-    /** Step 3: palette pass into whatever framebuffer is bound now (the screen or an export target). */
+    /** Output: colour and glow into whatever framebuffer is bound now (the screen or an export target). */
     fun renderPalette() {
         val f = fbo ?: return
-        palette.draw(f.colorBufferTexture, artWidth, artHeight, pixelSize, outWidth, outHeight)
+        glow.draw(f.colorBufferTexture, outWidth, outHeight)
     }
 
     override fun dispose() {
         fbo?.dispose()
         hud.dispose()
-        palette.dispose()
+        glow.dispose()
         pattern.dispose()
         pcb.dispose()
         veg.dispose()
+        particles.dispose()
     }
 
     private companion object {

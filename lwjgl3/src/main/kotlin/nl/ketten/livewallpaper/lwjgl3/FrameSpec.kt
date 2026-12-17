@@ -2,6 +2,7 @@ package nl.ketten.livewallpaper.lwjgl3
 
 import com.badlogic.gdx.utils.JsonReader
 import nl.ketten.livewallpaper.HudPosition
+import nl.ketten.livewallpaper.Season
 import java.io.File
 import java.time.LocalDateTime
 
@@ -37,6 +38,15 @@ data class FrameSpec(
     val sameAs: String? = null,
     /** Render tests: frames of one group must show more vegetation in this order (REQ-05). */
     val coverageGroup: String? = null,
+    /** null = from the date (SDD §6.4). */
+    val season: Season? = null,
+    /** Wind on, and the animation time of the frame in seconds (SDD §6.3). */
+    val wind: Boolean = true,
+    val windTime: Float = 0f,
+    /** Season particles. */
+    val particles: Boolean = true,
+    /** Render tests: name of a frame with another wind time whose PCB area must be identical (REQ-13). */
+    val windOf: String? = null,
 ) {
     companion object {
         /** Corners of the motion range: horizonX, horizonY, swipe. */
@@ -67,6 +77,10 @@ data class FrameSpec(
                 frames += FrameSpec("ledsoff-${w}x$h", w, h, 2, leds = false, motionOf = neutral)
                 // REQ-07: the same input gives the same picture.
                 frames += FrameSpec("repeat-${w}x$h", w, h, 2, sameAs = neutral)
+                // REQ-13: board and plant feet stand still in the wind.
+                val calm = "wind-a-${w}x$h"
+                frames += FrameSpec(calm, w, h, 2, particles = false, windTime = 0f)
+                frames += FrameSpec("wind-b-${w}x$h", w, h, 2, particles = false, windTime = 1.7f, windOf = calm)
                 // REQ-05 and REQ-02: vegetation grows with g; at g = 0 only the base, black above it.
                 for (g in listOf(0f, 0.5f, 1f)) {
                     frames += FrameSpec("growth-g${(g * 100).toInt()}-${w}x$h", w, h, 2, growth = g, hudHidden = true, coverageGroup = "growth-${w}x$h")
@@ -112,6 +126,10 @@ data class FrameSpec(
                     leds = child.getBoolean("leds", true),
                     growth = if (child.has("growth")) child.getFloat("growth") else null,
                     hudHidden = child.getBoolean("hudHidden", false),
+                    season = if (child.has("season")) Season.valueOf(child.getString("season").uppercase()) else null,
+                    wind = child.getBoolean("wind", true),
+                    windTime = child.getFloat("windTime", 0f),
+                    particles = child.getBoolean("particles", true),
                 )
                 child = child.next
                 i++

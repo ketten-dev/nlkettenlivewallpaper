@@ -162,6 +162,25 @@ object RenderChecks {
     }
 
     /** REQ-07: pixel-identical. */
+    /**
+     * REQ-13: two frames with another wind time are identical on the PCB, the bottom 18 % of the screen where the
+     * board and the plant feet are, and differ somewhere above it (the wind does blow).
+     */
+    fun compareWind(a: Pixmap, b: Pixmap, spec: FrameSpec): List<String> {
+        val failures = ArrayList<String>()
+        val pcbRows = (spec.height * 0.18f).toInt()
+        var board = 0
+        var above = 0
+        for (y in 0 until spec.height) for (x in 0 until spec.width) {
+            if (a.getPixel(x, y) == b.getPixel(x, y)) continue
+            // Pixmaps from the framebuffer are bottom-up: row 0 is the bottom of the screen.
+            if (y < pcbRows) board++ else above++
+        }
+        if (board > 0) failures += "REQ-13: $board pixels of the PCB area moved with the wind"
+        if (above == 0) failures += "REQ-13: nothing moved in the wind"
+        return failures
+    }
+
     fun compareSame(a: Pixmap, b: Pixmap): List<String> {
         if (a.width != b.width || a.height != b.height) return listOf("REQ-07: size differs")
         val pa = a.pixels

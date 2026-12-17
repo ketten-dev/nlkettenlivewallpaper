@@ -40,6 +40,10 @@ class FrameExporter(
             app.ledsOn = spec.leds
             app.growthOverride = spec.growth
             app.hudHidden = spec.hudHidden
+            app.seasonOverride = spec.season
+            app.windEnabled = spec.wind
+            app.particlesEnabled = spec.particles
+            app.animationTimeOverride = spec.windTime.toDouble()
             val pixmap = app.renderToPixmap(spec.width, spec.height)
             val p = app.pixelSize()
             val vegTop = app.lastVegetationTop
@@ -51,6 +55,10 @@ class FrameExporter(
                 spec.motionOf?.let { ref ->
                     val neutral = keep[ref]
                     if (neutral == null) failures += "neutral frame $ref missing" else failures += RenderChecks.compareMotion(neutral, pixmap, spec, p, leds, ledR)
+                }
+                spec.windOf?.let { ref ->
+                    val other = keep[ref]
+                    if (other == null) failures += "frame $ref missing" else failures += RenderChecks.compareWind(other, pixmap, spec)
                 }
                 spec.sameAs?.let { ref ->
                     val other = keep[ref]
@@ -70,11 +78,11 @@ class FrameExporter(
                     failures.forEach { report.append("     ").append(it).append('\n') }
                 }
             }
-            if (frames.any { it.motionOf == spec.name || it.sameAs == spec.name }) keep[spec.name] = pixmap else pixmap.dispose()
+            if (frames.any { it.motionOf == spec.name || it.sameAs == spec.name || it.windOf == spec.name }) keep[spec.name] = pixmap else pixmap.dispose()
         }
         keep.values.forEach { it.dispose() }
         if (runChecks) {
-            val summary = "${frames.size - failedFrames}/${frames.size} frames pass (REQ-01, -02, -03, -05, -06, -07, -11, -12, -25)"
+            val summary = "${frames.size - failedFrames}/${frames.size} frames pass (REQ-01, -02, -03, -05, -06, -07, -11, -12, -13, -25)"
             report.append(summary).append('\n')
             File(outDir, "report.txt").writeText(report.toString())
             Gdx.app.log("KETTEN", "render tests: $summary; report in ${File(outDir, "report.txt").absolutePath}")

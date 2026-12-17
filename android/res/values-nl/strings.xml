@@ -5,4 +5,8 @@
     <string name="set_wallpaper">Instellen als achtergrond</string>
     <string name="set_wallpaper_unavailable">Dit toestel kan de keuze voor live achtergronden niet openen. Kies KETTEN in je achtergrondinstellingen.</string>
     <string name="version_label">Versie %1$s</string>
+    <string name="amber_title">Amber hangertjes</string>
+    <string name="amber_off">Uit</string>
+    <string name="amber_few">Weinig</string>
+    <string name="amber_many">Veel</string>
 </resources>

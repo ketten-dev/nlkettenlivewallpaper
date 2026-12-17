@@ -2,6 +2,7 @@ package nl.ketten.livewallpaper
 
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
@@ -26,6 +27,11 @@ data class VegetationParams(
     val layerPads: List<List<Float>>,
     /** LEDs on the screen at neutral Δ: x, y, radius (art px) of the lens and its halo. Layer 3 keeps clear of them. */
     val leds: List<Float> = emptyList(),
+    val amber: AmberHangers = AmberHangers.FEW,
+    /** Bus ends of the PCB near the horizon: x (front plane, art px) and depth s per bus. */
+    val traceEnds: List<Float> = emptyList(),
+    /** Season of the day (SDD §6.4): leaf density, buds, autumn colour, winter frost. */
+    val season: Season = Season.SUMMER,
 )
 
 /** Vertices and indices of one draw call; under 65 536 vertices, so short indices work on GLES 2. */
@@ -91,7 +97,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
     )
 
     companion object {
-        const val FLOATS_PER_VERTEX = 13
+        const val FLOATS_PER_VERTEX = 23
         const val SEED = 0x4B455454454EL
 
         /** Largest |Δx| and |Δy| of the depth model as fractions of the art size (SDD §5.2). */
@@ -107,6 +113,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
         const val TOP_MARGIN = 0.055f
 
         private const val MAX_NODES = 3500
+
+        /** Base radius of the near layer's hero trunks, in art px at k = 1. */
+        private const val HERO_R = 9f
         private const val LEAF_TIME = 0.03f
         private const val MAX_CHUNK = 65000
 
@@ -121,25 +130,25 @@ class VegetationGenerator(private val seed: Long = SEED) {
         // artwork); the deepest stays below tint 1 (I < 0.2) and may grow behind the HUD (REQ-06).
         private val STYLES = arrayOf(
             // 0 deepest: a dark lattice over the whole background
-            Style(stem = 0.17f, trunk = 0.16f, bark = 0.19f, highlight = 0.19f, leafFill = 0.12f, leafEdge = 0.18f, vein = 0.15f,
-                size = 0.45f, step = 3f, tipR = 0.5f, maxR = 1.2f, influence = 60f, baseAttractors = 160, dayAttractors = 360,
+            Style(stem = 0.13f, trunk = 0.12f, bark = 0.15f, highlight = 0.16f, leafFill = 0.1f, leafEdge = 0.16f, vein = 0.12f,
+                size = 0.65f, step = 3f, tipR = 0.5f, maxR = 2.2f, influence = 60f, baseAttractors = 160, dayAttractors = 360,
                 baseHeight = 0.5f, branch = 0.14f, leafChance = 0.3f),
             // 1 deep
-            Style(stem = 0.26f, trunk = 0.24f, bark = 0.3f, highlight = 0.32f, leafFill = 0.18f, leafEdge = 0.27f, vein = 0.24f,
-                size = 0.5f, step = 3f, tipR = 0.5f, maxR = 1.4f, influence = 65f, baseAttractors = 150, dayAttractors = 340,
+            Style(stem = 0.21f, trunk = 0.2f, bark = 0.25f, highlight = 0.28f, leafFill = 0.15f, leafEdge = 0.25f, vein = 0.19f,
+                size = 0.75f, step = 3f, tipR = 0.5f, maxR = 2.6f, influence = 65f, baseAttractors = 150, dayAttractors = 340,
                 baseHeight = 0.42f, branch = 0.13f, leafChance = 0.3f),
             // 2 far: vines at the sides, shrubs and grass on the horizon
-            Style(stem = 0.33f, trunk = 0.31f, bark = 0.4f, highlight = 0.44f, leafFill = 0.24f, leafEdge = 0.35f, vein = 0.32f,
-                size = 0.6f, step = 3f, tipR = 0.5f, maxR = 1.6f, influence = 70f, baseAttractors = 150, dayAttractors = 320,
+            Style(stem = 0.32f, trunk = 0.3f, bark = 0.38f, highlight = 0.42f, leafFill = 0.22f, leafEdge = 0.36f, vein = 0.3f,
+                size = 0.85f, step = 3f, tipR = 0.5f, maxR = 3f, influence = 70f, baseAttractors = 150, dayAttractors = 320,
                 baseHeight = 0.35f, branch = 0.12f, leafChance = 0.28f),
             // 3 middle: airy, lit
-            Style(stem = 0.55f, trunk = 0.46f, bark = 0.75f, highlight = 0.9f, leafFill = 0.38f, leafEdge = 0.62f, vein = 0.55f,
-                size = 0.85f, step = 4f, tipR = 0.5f, maxR = 3.4f, influence = 90f, baseAttractors = 40, dayAttractors = 200,
-                baseHeight = 0.2f, branch = 0.08f, leafChance = 0.15f),
+            Style(stem = 0.58f, trunk = 0.5f, bark = 0.66f, highlight = 0.9f, leafFill = 0.42f, leafEdge = 0.66f, vein = 0.6f,
+                size = 0.85f, step = 4f, tipR = 0.5f, maxR = 4.6f, influence = 90f, baseAttractors = 40, dayAttractors = 200,
+                baseHeight = 0.2f, branch = 0.08f, leafChance = 0.24f),
             // 4 near: two heavy trunks with a neon core and few leaves, high contrast
-            Style(stem = 0.92f, trunk = 0.82f, bark = 1f, highlight = 1f, leafFill = 0.55f, leafEdge = 0.96f, vein = 0.8f,
+            Style(stem = 0.78f, trunk = 0.66f, bark = 0.8f, highlight = 1f, leafFill = 0.52f, leafEdge = 0.86f, vein = 0.75f,
                 size = 1.25f, step = 5f, tipR = 0.6f, maxR = 6.5f, influence = 110f, baseAttractors = 14, dayAttractors = 110,
-                baseHeight = 0.08f, branch = 0.06f, leafChance = 0.12f),
+                baseHeight = 0.08f, branch = 0.06f, leafChance = 0.22f),
         )
     }
 
@@ -209,9 +218,15 @@ class VegetationGenerator(private val seed: Long = SEED) {
 
             // ---- permanent base: fixed seed
             when (li) {
-                2 -> { horizonShrubs(baseRnd); grassRow(baseRnd, 4, 0f, 0f) }
-                3 -> grassRow(baseRnd, 4, 0f, 0f)
-                4 -> grassRow(baseRnd, 2, 0f, 0f)
+                // The forest floor in the depth: rows of dark bushes, more and taller towards the front, so the eye
+                // finds shapes in the dark without the background taking over.
+                0 -> undergrowth(baseRnd, 22f, 45f, 0.06f)
+                1 -> undergrowth(baseRnd, 30f, 60f, 0.07f)
+                2 -> {
+                    undergrowth(baseRnd, 36f, 72f, 0.08f)
+                    groundCover(baseRnd, 70, 0.4f)
+                    for (i in 0 until p.traceEnds.size / 2) traceFeed(baseRnd, p.traceEnds[2 * i], p.traceEnds[2 * i + 1])
+                }
             }
             vines.roots(baseRnd)
             vines.growBase()
@@ -219,28 +234,19 @@ class VegetationGenerator(private val seed: Long = SEED) {
             // is written first and its shape does not depend on it (REQ-07).
             vines.growDay(dayRnd)
             vines.emit(day = false)
+            vines.circuitVeins()
             val baseVertices = out.total
 
             when (li) {
-                2 -> grassRow(dayRnd, 3, base, base + 0.4f * (1f - base))
-                3 -> {
-                    for (q in 0 until 3) sprout(dayRnd, 0.36f + 0.14f * q + dayRnd.range(-0.04f, 0.04f), base + 0.05f * q, 0.6f + 0.1f * q)
-                    sparkles(dayRnd, 8, base, 0.95f)
-                    // Open ground as in the original artwork: one fern per side, young plants in the middle.
-                    fern(dayRnd, 0.22f, 2, base + 0.05f, 0.7f)
-                    fern(dayRnd, 0.78f, 2, base + 0.1f, 0.75f)
-                    grassRow(dayRnd, 3, base, 0.5f)
-                }
-                4 -> {
-                    // In the corners, arching inwards over the LEDs, which stay visible.
-                    fern(dayRnd, 0.025f, 3, base, 0.62f, lean = -1f)
-                    fern(dayRnd, 0.975f, 3, base + 0.05f, 0.7f, lean = -1f)
-                    grassRow(dayRnd, 4, base, 0.45f)
-                    seedling(dayRnd, 0.5f + dayRnd.range(-0.08f, 0.08f), 0.1f, 0.45f)
-                    sparkles(dayRnd, 12, base, 0.95f)
-                }
+                // Distant fireflies: a few dim points between the far trees.
+                1 -> sparkles(dayRnd, 6, base, 0.95f)
+                2 -> sparkles(dayRnd, 8, base, 0.95f)
+                // The board up front stays open for the components: no ground plants there.
+                3 -> sparkles(dayRnd, 12, base, 0.95f)
+                4 -> sparkles(dayRnd, 14, base, 0.95f)
             }
             vines.emit(day = true)
+                val sb = StringBuilder("w=${p.artW} h=${p.artH}\n")
             return VegetationLayer(out.finish(), baseVertices)
         }
 
@@ -267,6 +273,12 @@ class VegetationGenerator(private val seed: Long = SEED) {
             val dk = 2.2f * step
             val grid = NodeGrid(di)
 
+            /** Designed width of the hero trunk nodes; the pipe model never makes them thinner. */
+            val heroR = HashMap<Int, Float>()
+
+            /** Node paths of the trunks, foot first. */
+            val heroPaths = ArrayList<IntList>()
+
             /** Feet of the vines: towards the sides for the near layers, spread for the far one. */
             init {
                 val targets = when (li) {
@@ -274,14 +286,128 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     1 -> floatArrayOf(0.03f, 0.12f, 0.22f, 0.32f, 0.68f, 0.78f, 0.88f, 0.97f)
                     2 -> floatArrayOf(0.03f, 0.1f, 0.18f, 0.28f, 0.72f, 0.82f, 0.9f, 0.97f)
                     3 -> floatArrayOf(0.035f, 0.2f, 0.8f, 0.965f)
-                    // Outside the LEDs, as in the original artwork.
-                    else -> floatArrayOf(0.15f, 0.85f)
+                    // Beside the LEDs, on the sockets the PCB has for them.
+                    else -> DepthModel.HERO_FEET
                 }
                 val used = HashSet<Float>()
                 for (u in targets) {
                     val fx = nearestFoot(u * w)
                     if (!used.add(fx)) continue
-                    add(fx, groundY, -1, 0, isDay = false, isTrunk = true)
+                    val root = add(fx, groundY, -1, 0, isDay = false, isTrunk = true)
+                    heroTrunk(root)
+                }
+            }
+
+            /**
+             * The composition of the original artwork, on every layer: a trunk rises from the ground, bows out
+             * towards the edge and comes back in, tapering gradually, and bends inwards at the top. Side branches
+             * leave it at intervals; leaves grow only on the branches, never on the trunk itself. Fixed per install
+             * (base seed); the day's growth continues from it.
+             */
+            fun heroTrunk(root: Int) {
+                val near = li == DepthModel.NEAR
+                val back = li < DepthModel.MIDDLE
+                val sd = if (nx[root] < vpx) -1f else 1f
+                val x0 = nx[root]
+                val height = (top - groundY) * when {
+                    near -> 0.8f
+                    back -> baseRnd.range(0.6f, 0.92f)
+                    else -> baseRnd.range(0.65f, 0.8f)
+                }
+                val shape = if (near) 1f else if (back) 0.4f else 0.7f
+                val bow = baseRnd.range(0.05f, 0.07f) * w * shape
+                val wig = baseRnd.range(0.035f, 0.05f) * w * shape
+                val ph = baseRnd.range(-0.4f, 0.4f)
+                val archW = (if (near) 0.14f else if (back) 0.06f else 0.1f) * w
+                val r0 = if (near) HERO_R * k else max(st.maxR * (if (back) 1.6f else 1.15f) * k, 1f)
+                heroR[root] = r0
+                val n = (height / step).toInt()
+                var prev = root
+                val path = IntList()
+                for (i in 1..n) {
+                    val t = i.toFloat() / n
+                    // An S: out towards the edge, back in, out again; at the top it bends inwards into the arch.
+                    val arch = smoothstep(0.72f, 1f, t)
+                    val x = x0 + sd * (bow * sin(PI.toFloat() * t) + wig * sin(2.6f * PI.toFloat() * t + ph) - archW * arch * arch)
+                    val y = groundY + height * (t - 0.12f * arch * arch)
+                    val rr = r0 * (1f - 0.78f * t.pow(0.8f))
+                    if (!free(x, y, rr + 1f)) break
+                    prev = add(x, y, prev, 0, isDay = false, isTrunk = true)
+                    heroR[prev] = rr
+                    path.add(prev)
+                }
+                heroPaths += path
+                // Side branches, alternating left and right, curving upwards; the leaves sit on them.
+                val reach = st.size / 1.25f
+                var i = (path.size * (if (back) baseRnd.range(0.12f, 0.2f) else baseRnd.range(0.32f, 0.4f))).toInt()
+                var alt = if (baseRnd.chance(0.5f)) 1f else -1f
+                while (i < path.size - 2) {
+                    val len = baseRnd.range(0.04f, 0.09f) * h * reach * (1f - 0.4f * i / path.size)
+                    branch(path[i], PI.toFloat() / 2f + alt * baseRnd.range(0.6f, 1.15f), len, 0)
+                    alt = -alt
+                    i += max(2, (baseRnd.range(0.03f, 0.06f) * h / step).toInt())
+                }
+            }
+
+            /**
+             * The PCB feeds the trunks: from the socket at the foot, a few glowing copper lines run up into the trunk
+             * of the front layers, with 45° jogs like traces, and end in a via a quarter of the way up.
+             */
+            fun circuitVeins() {
+                if (li < DepthModel.MIDDLE) return
+                val rnd = Rng(seed * 13 + li * 7L + 5)
+                // The copper veins carry the board's current: they glow by themselves.
+                out.emit = 1f
+                for (path in heroPaths) {
+                    if (path.size < 8) continue
+                    val lanes = if (li == DepthModel.NEAR) floatArrayOf(-0.5f, -0.15f, 0.2f, 0.55f) else floatArrayOf(-0.35f, 0.3f)
+                    for (lane in lanes) {
+                        val end = (path.size * rnd.range(0.12f, 0.3f)).toInt().coerceAtLeast(3)
+                        var o = lane
+                        var target = lane
+                        var px = Float.NaN
+                        var py = Float.NaN
+                        for (q in 0 until end) {
+                            val n = path[q]
+                            val nn = path[min(q + 1, path.size - 1)]
+                            val dx = nx[nn] - nx[n]
+                            val dy = ny[nn] - ny[n]
+                            val l = max(1e-3f, hypot(dx, dy))
+                            if (q % 5 == 4 && rnd.chance(0.35f)) target = (o + if (rnd.chance(0.5f)) 0.25f else -0.25f).coerceIn(-0.7f, 0.7f)
+                            o += (target - o).coerceIn(-0.08f, 0.08f)
+                            val rr = heroR[n] ?: r[n]
+                            val x = nx[n] - dy / l * o * rr
+                            val y = ny[n] + dx / l * o * rr
+                            if (!px.isNaN()) {
+                                out.rim = 1f
+                                out.segment(px, py, x, y, 0.55f * k, 0.55f * k, 0f, 0f, st.highlight, 0f, 0f)
+                            }
+                            px = x; py = y
+                        }
+                        out.disc(px, py, 1.3f * k, 0f, 0f, if (rnd.chance(0.4f)) AMBER_LIGHT else st.highlight, 0f)
+                    }
+                }
+                out.rim = 0f
+                out.emit = 0f
+            }
+
+            /** A branch of [len] from node [from] at angle [a0], bending upwards, with an occasional twig. */
+            fun branch(from: Int, a0: Float, len: Float, level: Int) {
+                val n = max(2, (len / step).toInt())
+                var a = a0
+                var x = nx[from]
+                var y = ny[from]
+                var prev = from
+                // Twigs stay fairly straight: a slight upward bend, hardly any wander.
+                for (j in 1..n) {
+                    a += (PI.toFloat() / 2f - a) * 0.025f + baseRnd.range(-0.03f, 0.03f)
+                    x += cos(a) * step
+                    y += sin(a) * step
+                    if (!free(x, y, 2f * k)) return
+                    prev = add(x, y, prev, 0, isDay = false, isTrunk = false)
+                    if (level == 0 && j == (n * 0.6f).toInt() && baseRnd.chance(0.5f)) {
+                        branch(prev, a + (if (baseRnd.chance(0.5f)) 0.6f else -0.6f), len * 0.4f, 1)
+                    }
                 }
             }
 
@@ -317,7 +443,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 while (a.size / 2 < n && tries < n * 60) {
                     tries++
                     val x = rnd.range(-0.02f, 1.02f) * w
-                    val y = groundY + 6f * k + rnd.float() * (top - groundY - 6f * k) * maxV
+                    // The front layers keep the board clear: their growth starts a third of the way up.
+                    val y0 = groundY + (if (li >= DepthModel.MIDDLE) 0.33f * (top - groundY) else 6f * k)
+                    val y = y0 + rnd.float() * (top - y0) * maxV
                     if (!free(x, y, 4f * k)) continue
                     if (rnd.float() > density(x, y)) continue
                     a.add(x); a.add(y)
@@ -349,11 +477,12 @@ class VegetationGenerator(private val seed: Long = SEED) {
             fun fullWidths() {
                 val acc = FloatArray(nx.size)
                 val tip = max(st.tipR * k, 0.5f)
-                val cap = max(FULL_R * st.maxR * k, 0.5f)
+                // In the depth the vines stay slender: thick short stumps there read as blades, not as trees.
+                val cap = max((if (li < DepthModel.MIDDLE) 1.1f else FULL_R) * st.maxR * k, 0.5f)
                 for (n in nx.size - 1 downTo 0) {
                     val rr = if (acc[n] == 0f) tip else acc[n].pow(1f / 2.2f)
                     // Root flare: a trunk widens where it meets the board, as in the original artwork.
-                    val flare = 1f + 0.7f * exp(-(ny[n] - groundY) / (0.035f * h))
+                    val flare = 1f + 0.35f * exp(-(ny[n] - groundY) / (0.03f * h))
                     rFull[n] = max(r[n], min(rr * flare, cap * flare))
                     tEnd[n] = max(tEnd[n], t1[n])
                     val par = parent[n]
@@ -506,7 +635,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 if (isDay) for (n in 0 until nx.size) {
                     val par = parent[n]
                     if (day[n] && par >= 0) r[n] = min(r[n], r[par])
-                }
+                } else for ((n, rr) in heroR) r[n] = max(r[n], rr)
             }
 
             fun times(isDay: Boolean) {
@@ -523,7 +652,8 @@ class VegetationGenerator(private val seed: Long = SEED) {
 
             /** Roots over the PCB at the feet of the vines (always visible). */
             fun roots(rnd: Rng) {
-                if (li < DepthModel.MIDDLE) return
+                // The main trunks stand in sockets with PCB traces instead of roots.
+                if (li >= 0) return
                 for (n in 0 until nx.size) {
                     if (parent[n] >= 0) continue
                     val count = if (li == DepthModel.NEAR) rnd.int(3, 6) else rnd.int(2, 4)
@@ -549,7 +679,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     val ra = r0 * (1f - i.toFloat() / n) + 0.5f
                     val rb = r0 * (1f - (i + 1f) / n) + 0.5f
                     out.rim = 0.6f
-                    out.segment(x, y, x1, y1, ra, rb, 0f, 0f, if (level == 0) st.bark else st.stem, 0f, 0f)
+                    out.segment(x, y, x1, y1, ra, rb, 0f, 0f, if (level == 0) st.trunk else st.stem, 0f, 0f)
                     // Energy in the roots: green and amber points, as in the original artwork.
                     if (rnd.chance(0.14f)) out.disc(x1, y1, 0.9f * k, 0f, 0f, if (rnd.chance(0.5f)) AMBER_MID else st.highlight, 0f)
                     if (level < 2 && i > 0 && rnd.chance(0.2f)) root(rnd, x1, y1, a + rnd.range(-0.8f, 0.8f), len * 0.45f, rb, level + 1)
@@ -559,7 +689,18 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
 
             fun emit(day: Boolean) {
+                // Arc length along each vine from its foot: the u of the local frame, continuous over joints.
+                val arc = FloatArray(nx.size)
+                for (n in 0 until nx.size) {
+                    val par = parent[n]
+                    arc[n] = if (par < 0) (n * 37.1f) % 50f else arc[par] + hypot(nx[n] - nx[par], ny[n] - ny[par])
+                }
                 val rnd = if (day) Rng(seed * 13 + p.dayKey * 97L + li * 5L + 3) else Rng(seed * 11 + li * 5L + 2)
+                // Tips: for the base only base children count, so the base looks the same every day (REQ-07).
+                val kids = IntArray(nx.size)
+                for (n in 0 until nx.size) if (parent[n] >= 0 && (day || !this.day[n])) kids[parent[n]]++
+                val drawn = li >= DepthModel.MIDDLE
+                val heroFoot = heroR.values.maxOrNull() ?: 1f
                 // Stems: dithered fill with a lighter edge on thick parts, for a round look.
                 for (n in 0 until nx.size) {
                     val par = parent[n]
@@ -573,12 +714,46 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     // Trunk look (dithered fill and a light band) from the width without the day, so the base stays the same.
                     val ref = if (day) rFull[n] else r[n]
                     val thick = ref >= 1.4f
+                    // Front layers: drawn textures from the atlas (route 1 of the look). The hero trunks carry the
+                    // trunk drawing, thick branches the thin trunk, twigs a dot chain at least one dot wide.
+                    if (drawn) {
+                        val hero = heroR[n] != null && trunk[n]
+                        val tl = if (hero) (if (li == DepthModel.NEAR) VegAtlas.TRUNK else VegAtlas.TRUNK_MID) else if (thick) VegAtlas.TRUNK_THIN else VegAtlas.STEM
+                        val minHw = if (hero) 0f else if (thick) 4f * k else 1.7f * k
+                        val refHw = if (hero) heroFoot else minHw
+                        out.tile = tl
+                        out.tileLen = 2f * refHw * tl.h / tl.w
+                        out.rim = if (thick) 0.35f else 0.7f
+                        // The minimum width is the final width too: thickening only adds where the stem grows past it.
+                        // Near a free zone the stem keeps its own width.
+                        val fwa = max(ra * fa, minHw)
+                        val fwb = max(rb * fb, minHw)
+                        val wide = free(nx[par], ny[par], 1.2f * fwa) && free(nx[n], ny[n], 1.2f * fwb)
+                        val wa = if (wide) max(ra, minHw) else ra
+                        val wb = if (wide) max(rb, minHw) else rb
+                        val ga = if (wide) fwa / wa else fa
+                        val gb = if (wide) fwb / wb else fb
+                        out.segment(nx[par], ny[par], nx[n], ny[n], wa, wb, t0[n], t1[n], texGain * (if (hero && li == DepthModel.NEAR) 1.5f else if (hero) 1f else 1.25f), wind(ny[par]), wind(ny[n]), ga, gb, ta, tEnd[n], arc[par])
+                        out.tile = null
+                        // The drawn foot stands on the socket: the trunk widens into root fingers.
+                        if (hero && parent[par] < 0 && !day) {
+                            val foot = VegAtlas.FOOT
+                            val len = foot.by * (2f * heroFoot / VegAtlas.TRUNK.w)
+                            out.rim = 0.4f
+                            out.sprite(foot, nx[par], ny[par] - 0.12f * len, PI.toFloat() / 2f, len, false, t0[n], t1[n], texGain * 1.5f, 0f)
+                        }
+                        continue
+                    }
                     val inten = if (thick) st.trunk else st.stem
                     out.rim = if (thick) 0.35f else 0.7f
-                    out.segment(nx[par], ny[par], nx[n], ny[n], ra, rb, t0[n], t1[n], inten, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n])
+                    out.segment(nx[par], ny[par], nx[n], ny[n], ra, rb, t0[n], t1[n], inten, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n], arc[par])
                     if (thick) {
                         out.rim = 1f
-                        out.band(nx[par], ny[par], nx[n], ny[n], ra, rb, side[n].toFloat(), t0[n], t1[n], st.bark, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n])
+                        // As in the original artwork: a dark dotted body, a bright light streak on one side and a lit
+                        // outline on the other.
+                        val sd = side[n].toFloat()
+                        out.band(nx[par], ny[par], nx[n], ny[n], ra, rb, sd, t0[n], t1[n], st.highlight, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n], 0.3f, 0.55f, arc[par])
+                        out.band(nx[par], ny[par], nx[n], ny[n], ra, rb, -sd, t0[n], t1[n], st.bark, wind(ny[par]), wind(ny[n]), fa, fb, ta, tEnd[n], 0.78f, 1f, arc[par])
                     }
                 }
                 out.rim = 0f
@@ -593,30 +768,59 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     val tLeaf0 = t1[n]
                     val tLeaf1 = min(1f, t1[n] + LEAF_TIME)
                     val height = (ny[n] - groundY) / (top - groundY)
-                    if (r[n] >= 1.1f && li >= DepthModel.MIDDLE && rnd.chance(0.3f)) {
-                        out.disc(nx[n], ny[n], max(1.1f, r[n] * 0.45f), t1[n], t1[n], if (rnd.chance(0.22f)) AMBER_LIGHT else st.highlight, wind(ny[n]))
+                    // A few glowing points along the stems; the drawn trunks bring their own detail.
+                    if (r[n] >= 1.1f && li >= DepthModel.MIDDLE && rnd.chance(if (drawn) 0.05f else 0.3f)) {
+                        out.disc(nx[n], ny[n], if (drawn) 0.9f * k else max(1.1f, r[n] * 0.45f), t1[n], t1[n], if (rnd.chance(0.4f)) AMBER_LIGHT else st.highlight, wind(ny[n]))
                     }
-                    if (height > 0.04f && rnd.chance(st.leafChance)) {
-                        alt = -alt
-                        val spread = rnd.range(0.75f, 1.25f)
-                        var la = a + alt * spread
-                        // High up the leaves hang down, as on the arch of the original artwork.
-                        val droop = ((height - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.55f
-                        la = mixAngle(la, -PI.toFloat() / 2f, droop)
-                        val size = st.size * k * rnd.range(15f, 28f) * (0.55f + 0.45f * min(1f, r[n] / max(0.6f, st.maxR * k * 0.5f)))
-                        leaf(nx[n], ny[n], la, size, size * rnd.range(0.32f, 0.42f), tLeaf0, tLeaf1, curve = alt * rnd.range(-0.25f, 0.1f), outline = li >= DepthModel.MIDDLE, veins = li >= DepthModel.MIDDLE)
+                    // Leaves only at the ends of the twigs: a small fan of two or three.
+                    // Winter: rime on the upper side of the branches (SDD §6.4).
+                    if (p.season == Season.WINTER && !trunk[n] && height > 0.1f && rnd.chance(0.05f)) frost(nx[n], ny[n] + r[n], t1[n])
+                    if (height > 0.04f && !trunk[n] && kids[n] == 0) {
+                        // Seasons (SDD §6.4): summer the most leaves, spring young ones, autumn fewer and some amber,
+                        // winter mostly bare twigs with rime.
+                        val count = if (rnd.chance(if (p.season == Season.SUMMER) 0.4f else 0.55f)) 1 else 2
+                        for (q in 0 until count) {
+                            alt = -alt
+                            val off = if (count == 1) alt * rnd.range(0.1f, 0.35f) else alt * rnd.range(0.35f, 0.7f)
+                            var la = a + off
+                            // High up the leaves hang down, as on the arch of the original artwork.
+                            val droop = ((height - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.55f
+                            la = mixAngle(la, -PI.toFloat() / 2f, droop)
+                            val big = if (li >= DepthModel.MIDDLE) 1.2f else 1f
+                            val young = if (p.season == Season.SPRING) 0.85f else 1f
+                            val size = young * big * st.size * k * rnd.range(22f, 32f) * (if (q == 0) 1f else 0.8f)
+                            val seasonRoll = rnd.float()
+                            val bare = (p.season == Season.AUTUMN && seasonRoll < 0.3f) || (p.season == Season.WINTER && seasonRoll < 0.6f)
+                            if (bare) {
+                                if (p.season == Season.WINTER && q == 0) frost(nx[n], ny[n], t1[n])
+                                continue
+                            }
+                            val autumnAmber = p.season == Season.AUTUMN && seasonRoll > 0.62f
+                            if (drawn) {
+                                // Drawn leaves, now and then a fern frond or a bud, as in the original artwork.
+                                val lr = rnd.float()
+                                val len = young * k * (if (li == DepthModel.NEAR) rnd.range(36f, 52f) else rnd.range(26f, 38f)) * (if (q == 0) 1f else 0.85f)
+                                when {
+                                    lr < 0.08f -> partAt(VegAtlas.FERN, nx[n], ny[n], la, len * 1.5f, rnd.chance(0.5f), tLeaf0, tLeaf1)
+                                    lr < 0.16f && day -> partAt(VegAtlas.BUD, nx[n], ny[n], la, len * 0.75f, rnd.chance(0.5f), tLeaf0, tLeaf1)
+                                    else -> partAt(VegAtlas.LEAVES[rnd.int(0, VegAtlas.LEAVES.size)], nx[n], ny[n], la, len, rnd.chance(0.5f), tLeaf0, tLeaf1, autumnAmber)
+                                }
+                                continue
+                            }
+                            leaf(nx[n], ny[n], la, size, size * rnd.range(0.32f, 0.42f), tLeaf0, tLeaf1, curve = alt * rnd.range(-0.25f, 0.1f), outline = li >= DepthModel.MIDDLE, veins = li >= DepthModel.MIDDLE)
+                        }
                     }
-                    if (children[n] == 0 && depth(n) > 6) {
+                    if (kids[n] == 0 && depth(n) > 6) {
                         when {
-                            day && rnd.chance(0.75f) -> tendril(rnd, nx[n], ny[n], a, st.size * k * rnd.range(10f, 20f), t1[n], min(1f, t1[n] + 0.05f))
-                            day && li >= DepthModel.MIDDLE && rnd.chance(0.4f) -> bud(nx[n], ny[n], a, t1[n], amber = rnd.chance(0.35f))
+                            day && rnd.chance(0.2f) -> tendril(rnd, nx[n], ny[n], a, st.size * k * rnd.range(14f, 28f), t1[n], min(1f, t1[n] + 0.05f))
+                            day && li >= DepthModel.MIDDLE && rnd.chance(if (p.season == Season.SPRING) 0.6f else 0.4f) -> bud(nx[n], ny[n], a, t1[n], amber = rnd.chance(0.55f))
                         }
                     }
                     // Curls along the stems, as in the original artwork.
                     if (day && r[n] < 1.6f && height > 0.1f && rnd.chance(0.05f)) {
                         tendril(rnd, nx[n], ny[n], a + (if (rnd.chance(0.5f)) 1.1f else -1.1f), st.size * k * rnd.range(8f, 16f), t1[n], min(1f, t1[n] + 0.04f))
                     }
-                    if (day && li >= DepthModel.MIDDLE && height > 0.7f && r[n] < 1.5f && rnd.chance(0.1f)) pendant(rnd, nx[n], ny[n], t1[n])
+                    if (day && li >= DepthModel.MIDDLE && height > 0.55f && r[n] < 1.5f && rnd.chance(p.amber.chance)) pendant(rnd, nx[n], ny[n], t1[n])
                 }
             }
 
@@ -678,6 +882,98 @@ class VegetationGenerator(private val seed: Long = SEED) {
         }
 
         // ------------------------------------------------------------------------------------------ other plants
+
+        /** Screen y of the board at depth [sl], and the size of things there relative to this layer. */
+        fun boardY(sl: Float) = vpy * (1f - sl)
+
+        /**
+         * Ground cover running forward from this layer's ground over the far board, down to depth [sFront]: small
+         * bushes and leaf tufts that grow larger towards the viewer (perspective) and thin out, most of all in the
+         * middle, so the board and its components stay open.
+         */
+        fun groundCover(rnd: Rng, n: Int, sFront: Float) {
+            repeat(n) {
+                val f = rnd.float().pow(1.6f)
+                val sl = s + (sFront - s) * f
+                val y = boardY(sl)
+                val x = rnd.float() * w
+                val centre = 1f - 2f * min(x / w, 1f - x / w)
+                val keep = rnd.float() > f * (0.35f + 0.65f * centre)
+                val ht = rnd.range(14f, 34f) * k * (sl / s).coerceAtMost(1.8f)
+                if (keep && free(x, y + 0.6f * ht)) bush(rnd, x, ht, y)
+            }
+        }
+
+        /**
+         * Where a bus of the PCB ends, the far vegetation reaches out to it: a creeping vine runs from the forest
+         * floor forward to the end of the traces, glowing like copper where it meets them, with a tuft at the end.
+         */
+        fun traceFeed(rnd: Rng, bx: Float, se: Float) {
+            if (se <= s) return
+            val ex = vpx + (bx - vpx) * se
+            val ey = boardY(se)
+            val persp = (se / s).coerceAtMost(1.8f)
+            val sx = ex + rnd.range(-0.04f, 0.04f) * w
+            val sy = groundY + rnd.range(0f, 0.01f) * h
+            val n = 10
+            var px = sx
+            var py = sy
+            for (i in 1..n) {
+                val t = i.toFloat() / n
+                val x = sx + (ex - sx) * t + sin(PI.toFloat() * t * rnd.range(1.5f, 2.5f)) * 4f * k
+                val y = sy + (ey - sy) * t
+                if (!free(x, y, 2f * k)) return
+                val r0 = (0.5f + 0.6f * t) * k * persp * 0.85f
+                out.rim = 0.7f
+                out.segment(px, py, x, y, r0, r0, 0f, 0f, if (t > 0.4f) st.highlight else st.stem, 0f, 0f)
+                if (i % 3 == 1) {
+                    val sz = rnd.range(6f, 10f) * k * persp
+                    leaf(x, y, PI.toFloat() / 2f + rnd.range(-1.1f, 1.1f), sz, sz * 0.4f, 0f, 0f, 0f, outline = true, veins = false)
+                }
+                px = x
+                py = y
+            }
+            out.rim = 0f
+            out.disc(ex, ey, 1.2f * k * persp, 0f, 0f, st.highlight, 0f)
+            bush(rnd, px + rnd.range(-6f, 6f) * k, rnd.range(16f, 26f) * k * persp, py)
+        }
+
+        /** Bushes along the layer's ground, [hMin] … [hMax] (× k) high, about [gap] of the width apart. */
+        fun undergrowth(rnd: Rng, hMin: Float, hMax: Float, gap: Float) {
+            var x = rnd.range(0f, gap) * w
+            while (x < 1.04f * w) {
+                val ht = rnd.range(hMin, hMax) * k
+                if (free(x, groundY + 0.6f * ht)) bush(rnd, x, ht)
+                x += rnd.range(0.45f, 1.1f) * gap * w
+            }
+        }
+
+        /**
+         * A rounded bush: a few short stems fanning out from the ground, each crowned with a cluster of leaves that
+         * point mostly upwards and outwards. Outlined, so the shape reads in the dark, but without veins.
+         */
+        fun bush(rnd: Rng, x0: Float, ht: Float, gy: Float = groundY) {
+            val stems = rnd.int(3, 6)
+            for (i in 0 until stems) {
+                val spread = (i - (stems - 1) / 2f) / max(1f, (stems - 1) / 2f)
+                val a = PI.toFloat() / 2f + spread * rnd.range(0.5f, 0.9f)
+                val len = ht * rnd.range(0.45f, 0.75f) * (1f - 0.3f * abs(spread))
+                val x1 = x0 + cos(a) * len
+                val y1 = gy + sin(a) * len
+                if (!free(x1, y1, 2f * k)) continue
+                out.rim = 0.6f
+                out.segment(x0, gy, x1, y1, 0.9f * k * st.size, 0.5f, 0f, 0f, st.trunk, 0f, wind(y1))
+                out.rim = 0f
+                val n = rnd.int(5, 9)
+                for (j in 0 until n) {
+                    val la = PI.toFloat() / 2f + spread * 0.6f + rnd.range(-1.6f, 1.6f)
+                    val sz = ht * rnd.range(0.17f, 0.26f)
+                    val bx = x1 + rnd.range(-0.08f, 0.08f) * ht
+                    val by = y1 + rnd.range(-0.08f, 0.04f) * ht
+                    leaf(bx, by, la, sz, sz * 0.4f, 0f, 0f, curve = rnd.range(-0.3f, 0.3f), outline = true, veins = false)
+                }
+            }
+        }
 
         /** Low shrubs along the horizon: the far tree line, part of the permanent base. */
         fun horizonShrubs(rnd: Rng) {
@@ -816,8 +1112,10 @@ class VegetationGenerator(private val seed: Long = SEED) {
         fun sparkle(x: Float, y: Float, r: Float, ta: Float, tb: Float, inten: Float) {
             if (!free(x, y, r + 1f)) return
             out.rim = 1f
+            out.emit = 1f
             out.line(x, y, x - r, y, x + r, y, 0.5f, ta, tb, inten, wind(y))
             out.line(x, y, x, y - r, x, y + r, 0.5f, ta, tb, inten, wind(y))
+            out.emit = 0f
             out.rim = 0f
         }
 
@@ -832,7 +1130,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val edge = exp(-(min(u, 1f - u) / 0.2f).pow(2))
                 if (rnd.float() > edge + 0.05f || !free(x, y, 6f * k)) continue
                 val t = ta + (tb - ta) * rnd.float()
-                sparkle(x, y, rnd.range(1.5f, 3f) * k * st.size, t, min(1f, t + 0.03f), if (rnd.chance(0.45f)) AMBER_LIGHT else st.highlight)
+                val amber = rnd.chance(0.45f)
+                // Amber only up front: in the depth a bright amber point would jump forward.
+                sparkle(x, y, rnd.range(1.5f, 3f) * k * st.size, t, min(1f, t + 0.03f), if (amber && li >= DepthModel.MIDDLE) AMBER_LIGHT else st.highlight)
                 placed++
             }
         }
@@ -888,6 +1188,26 @@ class VegetationGenerator(private val seed: Long = SEED) {
          * fill (the dotted look of the original), a midrib and side veins. Skipped entirely if any part would touch
          * a free zone.
          */
+        /** Gain of the drawn parts: the near layer at full strength, the middle layer dimmer, further away. */
+        val texGain = if (li == DepthModel.NEAR) 1f else 0.62f
+
+        /** Winter rime (SDD §6.4): a small bright point, lit like the rest, on the upper side of a twig. */
+        fun frost(x: Float, y: Float, t: Float) {
+            val r = 0.8f * k * st.size + 0.3f
+            if (!free(x, y + r, r + 1f)) return
+            out.disc(x, y + r, r, t, min(1f, t + 0.03f), st.highlight, wind(y), glow = false)
+        }
+
+        /** A drawn part from (x, y) at angle [a], [len] long from base to tip; skipped if it would touch a free zone. */
+        fun partAt(s: VegAtlas.Sprite, x: Float, y: Float, a: Float, len: Float, mirror: Boolean, ta: Float, tb: Float, amber: Boolean = false) {
+            val c = Mesh.spriteCorners(s, x, y, a, len, mirror)
+            for (i in 0 until 4) if (!free(c[2 * i], c[2 * i + 1])) return
+            if (!free(x + cos(a) * len * 0.5f, y + sin(a) * len * 0.5f)) return
+            out.rim = 0.5f
+            out.sprite(s, x, y, a, len, mirror, ta, tb, if (amber) -texGain else texGain, wind(y))
+            out.rim = 0f
+        }
+
         fun leaf(
             x: Float, y: Float, a: Float, len: Float, hw: Float, ta: Float, tb: Float, curve: Float,
             outline: Boolean, veins: Boolean, lobes: Int = 0,
@@ -907,7 +1227,8 @@ class VegetationGenerator(private val seed: Long = SEED) {
             }
             for (i in 0..n) {
                 val u = i.toFloat() / n
-                var ww = hw * sin(PI.toFloat() * u.pow(0.72f)).coerceAtLeast(0f)
+                // Lanceolate, as in the original artwork: widest at a third, a long pointed tip.
+                var ww = hw * sin(PI.toFloat() * u.pow(0.6f)).coerceAtLeast(0f) * (1f - 0.3f * u)
                 if (lobes > 0) ww = hw * (1f - u).pow(0.6f) * (0.45f + 0.55f * abs(sin(PI.toFloat() * lobes * u)))
                 wd[i] = ww
             }
@@ -960,6 +1281,19 @@ class VegetationGenerator(private val seed: Long = SEED) {
         /** Backlight response of the parts written next (0 = fill, 1 = rim). */
         var rim = 0f
 
+        /**
+         * Drawn texture of the parts written next, repeating every [tileLen] art px along their local frame (u), across
+         * from v = −1 to 1; null: shaded in the shader.
+         */
+        var tile: VegAtlas.Tile? = null
+        var tileLen = 1f
+
+        /** 1: the parts written next glow by themselves (light model, veg.frag); 0: they are lit. */
+        var emit = 0f
+
+        /** Atlas region of the sprite written next ([sprite] only). */
+        private var spriteOf: VegAtlas.Sprite? = null
+
         private fun reserve(n: Int) {
             if (count + n > MAX_CHUNK) flush()
         }
@@ -977,15 +1311,76 @@ class VegetationGenerator(private val seed: Long = SEED) {
 
         private fun vert(
             ax: Float, ay: Float, tx: Float, ty: Float, ox: Float, oy: Float, t0: Float, t1: Float, i: Float, wind: Float,
-            thick: Float = 1f, tEnd: Float = 0f,
+            thick: Float = 1f, tEnd: Float = 0f, lu: Float = 0f, lv: Float = 0f, lh: Float = 0f, su: Float = 0f, sv: Float = 0f,
         ): Int {
             v.add(ax); v.add(ay); v.add(tx); v.add(ty); v.add(ox); v.add(oy); v.add(t0); v.add(t1); v.add(i); v.add(wind)
-            v.add(thick); v.add(tEnd); v.add(rim)
+            v.add(thick); v.add(tEnd); v.add(rim); v.add(lu); v.add(lv); v.add(lh)
+            // Texture: uv inside the region (v down, wrapped with fract in the shader) and the region in the atlas.
+            // A tile runs upwards from its bottom row along the stem: v = −u / tileLen.
+            val sp = spriteOf
+            val t = tile
+            when {
+                sp != null -> { v.add(su); v.add(sv); region(sp.x, sp.y, sp.w, sp.h) }
+                t != null -> { v.add(0.5f + 0.5f * lv); v.add(-lu / tileLen); region(t.x, t.y, t.w, t.h) }
+                else -> { v.add(0f); v.add(0f); v.add(0f); v.add(0f); v.add(0f); v.add(0f) }
+            }
+            v.add(emit)
             total++
             return count++
         }
 
+        private fun region(x: Int, y: Int, w: Int, h: Int) {
+            // Half a pixel inside, so filtering never reaches the neighbour in the atlas.
+            v.add((x + 0.5f) / VegAtlas.WIDTH); v.add((y + 0.5f) / VegAtlas.HEIGHT)
+            v.add((w - 1f) / VegAtlas.WIDTH); v.add((h - 1f) / VegAtlas.HEIGHT)
+        }
+
         private fun tri(a: Int, b: Int, c: Int) { idx.add(a); idx.add(b); idx.add(c) }
+
+        companion object {
+            /** Screen corners (x, y) × 4 of a sprite placed as in [sprite]: top left, top right, bottom right, bottom left. */
+            fun spriteCorners(s: VegAtlas.Sprite, x: Float, y: Float, a: Float, len: Float, mirror: Boolean): FloatArray {
+                val dx = s.tx - s.bx
+                val dy = -(s.ty - s.by)
+                val sc = len / max(hypot(dx, dy), 1e-3f)
+                val a0 = atan2(dy, dx)
+                val c0 = cos(-a0); val s0 = sin(-a0)
+                val c1 = cos(a); val s1 = sin(a)
+                val out = FloatArray(8)
+                for (k in 0 until 4) {
+                    val lx = (if (k == 1 || k == 2) s.w.toFloat() else 0f) - s.bx
+                    val ly = -((if (k >= 2) s.h.toFloat() else 0f) - s.by)
+                    val qx = lx * c0 - ly * s0
+                    var qy = lx * s0 + ly * c0
+                    if (mirror) qy = -qy
+                    out[2 * k] = x + (qx * c1 - qy * s1) * sc
+                    out[2 * k + 1] = y + (qx * s1 + qy * c1) * sc
+                }
+                return out
+            }
+        }
+
+        /**
+         * A drawn part that unfolds from its base: base at (x, y), its base → tip axis at angle [a] and [len] long,
+         * optionally mirrored over that axis.
+         */
+        fun sprite(s: VegAtlas.Sprite, x: Float, y: Float, a: Float, len: Float, mirror: Boolean, t0: Float, t1: Float, inten: Float, wind: Float) {
+            val dx = s.tx - s.bx
+            val dy = -(s.ty - s.by)
+            val sl = hypot(dx, dy)
+            if (sl < 1e-3f || len < 1f) return
+            val c = spriteCorners(s, x, y, a, len, mirror)
+            spriteOf = s
+            reserve(4)
+            val ids = IntArray(4)
+            for (k in 0 until 4) {
+                val px = if (k == 1 || k == 2) s.w.toFloat() else 0f
+                val py = if (k >= 2) s.h.toFloat() else 0f
+                ids[k] = vert(x, y, c[2 * k], c[2 * k + 1], 0f, 0f, t0, t1, inten, wind, lu = 0f, lv = 0f, lh = 0f, su = px / s.w, sv = min(py / s.h, 0.999f))
+            }
+            spriteOf = null
+            tri(ids[0], ids[1], ids[2]); tri(ids[0], ids[2], ids[3])
+        }
 
         /**
          * A stem piece that grows from its start: half-widths [ra] → [rb], square caps for closed joints. The caps and
@@ -993,7 +1388,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
          */
         fun segment(
             x0: Float, y0: Float, x1: Float, y1: Float, ra: Float, rb: Float, t0: Float, t1: Float, inten: Float, w0: Float, w1: Float,
-            fa: Float = 1f, fb: Float = 1f, ea: Float = 0f, eb: Float = 0f,
+            fa: Float = 1f, fb: Float = 1f, ea: Float = 0f, eb: Float = 0f, ua: Float = Float.NaN,
         ) {
             val dx = x1 - x0
             val dy = y1 - y0
@@ -1005,18 +1400,23 @@ class VegetationGenerator(private val seed: Long = SEED) {
             val nyv = ux
             val ha = max(0.5f, ra)
             val hb = max(0.5f, rb)
+            // Local frame: u along the stem (continuous over a vine when ua is given), v across, so the LED-matrix
+            // dots follow the stem and the shading makes it round.
+            val u0 = if (ua.isNaN()) x0 * ux + y0 * uy else ua
+            val u1 = u0 + l
             reserve(4)
-            val a = vert(x0, y0, x0, y0, (nxv - ux * 0.6f) * ha, (nyv - uy * 0.6f) * ha, t0, t1, inten, w0, fa, ea)
-            val b = vert(x0, y0, x0, y0, (-nxv - ux * 0.6f) * ha, (-nyv - uy * 0.6f) * ha, t0, t1, inten, w0, fa, ea)
-            val c = vert(x0, y0, x1, y1, (nxv + ux * 0.6f) * hb, (nyv + uy * 0.6f) * hb, t0, t1, inten, w1, fb, eb)
-            val d = vert(x0, y0, x1, y1, (-nxv + ux * 0.6f) * hb, (-nyv + uy * 0.6f) * hb, t0, t1, inten, w1, fb, eb)
+            val a = vert(x0, y0, x0, y0, (nxv - ux * 0.6f) * ha, (nyv - uy * 0.6f) * ha, t0, t1, inten, w0, fa, ea, u0 - 0.6f * ha, 1f, ha)
+            val b = vert(x0, y0, x0, y0, (-nxv - ux * 0.6f) * ha, (-nyv - uy * 0.6f) * ha, t0, t1, inten, w0, fa, ea, u0 - 0.6f * ha, -1f, ha)
+            val c = vert(x0, y0, x1, y1, (nxv + ux * 0.6f) * hb, (nyv + uy * 0.6f) * hb, t0, t1, inten, w1, fb, eb, u1 + 0.6f * hb, 1f, hb)
+            val d = vert(x0, y0, x1, y1, (-nxv + ux * 0.6f) * hb, (-nyv + uy * 0.6f) * hb, t0, t1, inten, w1, fb, eb, u1 + 0.6f * hb, -1f, hb)
             tri(a, b, c); tri(b, d, c)
         }
 
         /** Light band on one side ([side] ±1) of a thick stem, from 0.2 to 0.7 of its half-width; thickens with it. */
         fun band(
             x0: Float, y0: Float, x1: Float, y1: Float, ra: Float, rb: Float, side: Float, t0: Float, t1: Float, inten: Float,
-            w0: Float, w1: Float, fa: Float, fb: Float, ea: Float, eb: Float,
+            w0: Float, w1: Float, fa: Float, fb: Float, ea: Float, eb: Float, inner: Float = 0.2f, outer: Float = 0.7f,
+            ua: Float = Float.NaN,
         ) {
             val dx = x1 - x0
             val dy = y1 - y0
@@ -1024,11 +1424,14 @@ class VegetationGenerator(private val seed: Long = SEED) {
             if (l < 1e-3f) return
             val nxv = -dy / l * side
             val nyv = dx / l * side
+            val u0 = if (ua.isNaN()) (x0 * dx + y0 * dy) / l else ua
+            val u1 = u0 + l
+            // v in the frame of the stem it lies on (the normal of segment() is the side −1 … +1 here times side).
             reserve(4)
-            val a = vert(x0, y0, x0, y0, nxv * ra * 0.2f, nyv * ra * 0.2f, t0, t1, inten, w0, fa, ea)
-            val b = vert(x0, y0, x0, y0, nxv * ra * 0.7f, nyv * ra * 0.7f, t0, t1, inten, w0, fa, ea)
-            val c = vert(x0, y0, x1, y1, nxv * rb * 0.2f, nyv * rb * 0.2f, t0, t1, inten, w1, fb, eb)
-            val d = vert(x0, y0, x1, y1, nxv * rb * 0.7f, nyv * rb * 0.7f, t0, t1, inten, w1, fb, eb)
+            val a = vert(x0, y0, x0, y0, nxv * ra * inner, nyv * ra * inner, t0, t1, inten, w0, fa, ea, u0, side * inner, ra)
+            val b = vert(x0, y0, x0, y0, nxv * ra * outer, nyv * ra * outer, t0, t1, inten, w0, fa, ea, u0, side * outer, ra)
+            val c = vert(x0, y0, x1, y1, nxv * rb * inner, nyv * rb * inner, t0, t1, inten, w1, fb, eb, u1, side * inner, rb)
+            val d = vert(x0, y0, x1, y1, nxv * rb * outer, nyv * rb * outer, t0, t1, inten, w1, fb, eb, u1, side * outer, rb)
             tri(a, b, c); tri(b, d, c)
         }
 
@@ -1040,11 +1443,12 @@ class VegetationGenerator(private val seed: Long = SEED) {
             if (l < 1e-3f) return
             val nxv = -dy / l * hw
             val nyv = dx / l * hw
+            val u0 = (x0 * dx + y0 * dy) / l
             reserve(4)
-            val a = vert(bx, by, x0 + nxv, y0 + nyv, 0f, 0f, t0, t1, inten, wind)
-            val b = vert(bx, by, x0 - nxv, y0 - nyv, 0f, 0f, t0, t1, inten, wind)
-            val c = vert(bx, by, x1 + nxv, y1 + nyv, 0f, 0f, t0, t1, inten, wind)
-            val d = vert(bx, by, x1 - nxv, y1 - nyv, 0f, 0f, t0, t1, inten, wind)
+            val a = vert(bx, by, x0 + nxv, y0 + nyv, 0f, 0f, t0, t1, inten, wind, lu = u0, lv = 1f, lh = hw)
+            val b = vert(bx, by, x0 - nxv, y0 - nyv, 0f, 0f, t0, t1, inten, wind, lu = u0, lv = -1f, lh = hw)
+            val c = vert(bx, by, x1 + nxv, y1 + nyv, 0f, 0f, t0, t1, inten, wind, lu = u0 + l, lv = 1f, lh = hw)
+            val d = vert(bx, by, x1 - nxv, y1 - nyv, 0f, 0f, t0, t1, inten, wind, lu = u0 + l, lv = -1f, lh = hw)
             tri(a, b, c); tri(b, d, c)
         }
 
@@ -1054,7 +1458,10 @@ class VegetationGenerator(private val seed: Long = SEED) {
             reserve(2 * n)
             var prevL = -1
             var prevR = -1
+            // u along the midrib, from a start that differs per leaf, so no two leaves have the same dot pattern.
+            var u = (cx[0] * 0.37f + cy[0] * 0.61f) % 7f
             for (i in 0 until n) {
+                if (i > 0) u += hypot(cx[i] - cx[i - 1], cy[i] - cy[i - 1])
                 val ww = max(0f, wd[i] - inset)
                 val nxv = -sin(ca[i])
                 val nyv = cos(ca[i])
@@ -1062,8 +1469,8 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val shift = if (inset > 0f) (if (i == 0) inset else if (i == n - 1) -inset else 0f) else 0f
                 val px = cx[i] + cos(ca[i]) * shift
                 val py = cy[i] + sin(ca[i]) * shift
-                val l = vert(bx, by, px + nxv * ww, py + nyv * ww, 0f, 0f, t0, t1, inten, wind)
-                val r = vert(bx, by, px - nxv * ww, py - nyv * ww, 0f, 0f, t0, t1, inten, wind)
+                val l = vert(bx, by, px + nxv * ww, py + nyv * ww, 0f, 0f, t0, t1, inten, wind, lu = u, lv = 1f, lh = ww)
+                val r = vert(bx, by, px - nxv * ww, py - nyv * ww, 0f, 0f, t0, t1, inten, wind, lu = u, lv = -1f, lh = ww)
                 if (prevL >= 0) { tri(prevL, prevR, l); tri(prevR, r, l) }
                 prevL = l
                 prevR = r
@@ -1071,16 +1478,19 @@ class VegetationGenerator(private val seed: Long = SEED) {
         }
 
         /** Disc that swells from its centre: glowing nodes, buds, flowers. */
-        fun disc(x: Float, y: Float, r: Float, t0: Float, t1: Float, inten: Float, wind: Float) {
+        fun disc(x: Float, y: Float, r: Float, t0: Float, t1: Float, inten: Float, wind: Float, glow: Boolean = true) {
+            val was = emit
+            if (glow) emit = 1f
             val n = 8
             reserve(n + 1)
-            val c = vert(x, y, x, y, 0f, 0f, t0, t1, inten, wind)
+            val c = vert(x, y, x, y, 0f, 0f, t0, t1, inten, wind, lu = 0f, lv = 0f, lh = r)
             val first = count
             for (i in 0 until n) {
                 val a = 2f * PI.toFloat() * i / n + PI.toFloat() / 8f
-                vert(x, y, x + cos(a) * r, y + sin(a) * r, 0f, 0f, t0, t1, inten, wind)
+                vert(x, y, x + cos(a) * r, y + sin(a) * r, 0f, 0f, t0, t1, inten, wind, lu = cos(a) * r, lv = sin(a), lh = r)
             }
             for (i in 0 until n) tri(c, first + i, first + (i + 1) % n)
+            emit = was
         }
     }
 
@@ -1183,6 +1593,11 @@ private fun mixAngle(a: Float, target: Float, f: Float): Float {
     while (d > PI) d -= 2f * PI.toFloat()
     while (d < -PI) d += 2f * PI.toFloat()
     return a + d * f
+}
+
+private fun smoothstep(a: Float, b: Float, x: Float): Float {
+    val t = ((x - a) / (b - a)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 private val TURNS = floatArrayOf(0f, 0.45f, -0.45f, 0.9f, -0.9f)

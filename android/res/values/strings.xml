@@ -6,4 +6,8 @@
     <string name="set_wallpaper">Set as wallpaper</string>
     <string name="set_wallpaper_unavailable">This device cannot open the live wallpaper picker. Choose KETTEN in your wallpaper settings.</string>
     <string name="version_label">Version %1$s</string>
+    <string name="amber_title">Amber charms</string>
+    <string name="amber_off">Off</string>
+    <string name="amber_few">Few</string>
+    <string name="amber_many">Many</string>
 </resources>

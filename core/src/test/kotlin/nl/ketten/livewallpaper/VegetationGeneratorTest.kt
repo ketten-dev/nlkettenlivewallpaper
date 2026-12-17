@@ -11,9 +11,9 @@ import kotlin.test.assertTrue
 class VegetationGeneratorTest {
     private val f = VegetationGenerator.FLOATS_PER_VERTEX
 
-    private fun params(w: Int, h: Int, hud: HudPosition = HudPosition.LOW, day: Int = 20261217): VegetationParams {
+    private fun params(w: Int, h: Int, hud: HudPosition = HudPosition.LOW, day: Int = 20261217, season: Season = Season.SUMMER): VegetationParams {
         val pads = PcbGenerator().generate(w, h).layerPads.map { it.toList() }
-        return VegetationParams(w, h, hud, day, Biome.LOW_VEGETATION, pads)
+        return VegetationParams(w, h, hud, day, Biome.LOW_VEGETATION, pads, season = season)
     }
 
     private fun all(l: VegetationLayer): FloatArray {
@@ -84,7 +84,31 @@ class VegetationGeneratorTest {
 
     @Test
     fun meshContract() {
-        val p = params(540, 1200)
+        for (season in Season.values()) meshContract(season)
+    }
+
+    /** SDD §6.4: winter is barer than summer, autumn in between; every season keeps the contract. */
+    @Test
+    fun seasonsChangeTheLeaves() {
+        // Drawn vertices of the front layers: trunk tiles are the same in every season, the leaves are not.
+        fun parts(s: Season): Int {
+            val g = VegetationGenerator().generate(params(540, 1200, season = s))
+            var n = 0
+            for (li in DepthModel.MIDDLE..DepthModel.NEAR) {
+                val v = all(g.layers[li])
+                var i = 0
+                while (i < v.size) { if (v[i + 20] > 0f) n++; i += VegetationGenerator.FLOATS_PER_VERTEX }
+            }
+            return n
+        }
+        val summer = parts(Season.SUMMER)
+        val autumn = parts(Season.AUTUMN)
+        val winter = parts(Season.WINTER)
+        assertTrue(winter < autumn && autumn < summer, "leaf density summer $summer, autumn $autumn, winter $winter")
+    }
+
+    private fun meshContract(season: Season) {
+        val p = params(540, 1200, season = season)
         val g = VegetationGenerator().generate(p)
         val ranges = arrayOf(0.1f..0.19f, 0.15f..0.35f, 0.2f..0.45f, 0.35f..0.95f, 0.45f..1f)
         for (li in DepthModel.LAYER_DEPTHS.indices) {
@@ -107,7 +131,9 @@ class VegetationGeneratorTest {
                 else assertTrue(t1 > b || t0 > 0f || t1 == 0f, "layer $li: day part")
                 val inten = v[i + 8]
                 // Negative: amber accents of 1/3..1 (shaders/veg.frag).
-                if (inten < 0f) assertTrue(-inten in 0.3f..1f, "layer $li: amber ${-inten}")
+                // Drawn parts (atlas region w > 0) carry a gain on their texels instead of an intensity.
+                if (v[i + 20] > 0f) assertTrue(kotlin.math.abs(inten) in 0.3f..1.6f, "layer $li: drawn gain $inten")
+                else if (inten < 0f) assertTrue(-inten in 0.3f..1f, "layer $li: amber ${-inten}")
                 else assertTrue(inten in ranges[li], "layer $li: intensity $inten")
                 assertTrue(v[i + 9] in 0f..1f)
                 assertTrue(v[i + 10] >= 1f && v[i + 10] < 60f, "layer $li: thickening ${v[i + 10]}")
@@ -123,11 +149,12 @@ class VegetationGeneratorTest {
         val p = params(540, 1200)
         val led = listOf(162f, 56f, 16f, 378f, 56f, 16f)
         val g = VegetationGenerator().generate(p.copy(leds = led))
-        // Some stems get at least twice as thick by the evening.
+        // Some stems get clearly thicker by the evening. Drawn stems start at a minimum width (one dot), so
+        // their factor counts from there.
         val v = all(g.layers[DepthModel.NEAR])
         var thick = 0
         var i = 0
-        while (i < v.size) { if (v[i + 10] >= 3f) thick++; i += f }
+        while (i < v.size) { if (v[i + 10] >= 1.5f) thick++; i += f }
         assertTrue(thick > 20, "no trunk thickening: $thick vertices")
         // Nothing of layer 3 inside the LED windows.
         i = 0
