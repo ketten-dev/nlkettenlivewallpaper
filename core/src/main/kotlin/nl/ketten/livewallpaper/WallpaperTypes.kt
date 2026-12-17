@@ -11,3 +11,8 @@ object Palette {
     /** Intensity that gives palette index [k] solid, without dither (SDD §4.2). Exact in an 8-bit FBO (51·k). */
     fun tint(k: Int): Float = k * 0.2f
 }
+
+/** Biomes (SDD §3.2, §6.2). Phase 4 builds LOW_VEGETATION; the others follow in phase 7. */
+enum class Biome { JUNGLE, DECIDUOUS_FOREST, PINE_FOREST, LOW_VEGETATION, MICRO_BIOLOGY }
+
+enum class Season { SPRING, SUMMER, AUTUMN, WINTER }

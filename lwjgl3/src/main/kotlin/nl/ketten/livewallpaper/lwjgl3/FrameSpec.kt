@@ -29,8 +29,19 @@ data class FrameSpec(
     val motionOf: String? = null,
     /** The two LEDs on the PCB. */
     val leds: Boolean = true,
+    /** Growth g; null = from [time] (SDD §6.1). */
+    val growth: Float? = null,
+    /** Leave the HUD out and check that the free zone is black (REQ-06). */
+    val hudHidden: Boolean = false,
+    /** Render tests: name of a frame this one must equal pixel for pixel (REQ-07). */
+    val sameAs: String? = null,
+    /** Render tests: frames of one group must show more vegetation in this order (REQ-05). */
+    val coverageGroup: String? = null,
 ) {
     companion object {
+        /** Corners of the motion range: horizonX, horizonY, swipe. */
+        private val EXTREMES = listOf(floatArrayOf(1f, 1f, 1f), floatArrayOf(-1f, -1f, 0f), floatArrayOf(1f, -1f, 1f), floatArrayOf(-1f, 1f, 0f))
+
         /** Formats of the render-test matrix (SDD §10). */
         val FORMATS = listOf(1080 to 2400, 1080 to 1920, 1812 to 2176, 1600 to 2560)
 
@@ -54,6 +65,21 @@ data class FrameSpec(
                 frames += FrameSpec("motion-tiltdown-${w}x$h", w, h, 2, horizonY = -1f, motionOf = neutral)
                 frames += FrameSpec("motion-tiltup-${w}x$h", w, h, 2, horizonY = 1f, motionOf = neutral)
                 frames += FrameSpec("ledsoff-${w}x$h", w, h, 2, leds = false, motionOf = neutral)
+                // REQ-07: the same input gives the same picture.
+                frames += FrameSpec("repeat-${w}x$h", w, h, 2, sameAs = neutral)
+                // REQ-05 and REQ-02: vegetation grows with g; at g = 0 only the base, black above it.
+                for (g in listOf(0f, 0.5f, 1f)) {
+                    frames += FrameSpec("growth-g${(g * 100).toInt()}-${w}x$h", w, h, 2, growth = g, hudHidden = true, coverageGroup = "growth-${w}x$h")
+                }
+            }
+            // REQ-06: at g = 1 without HUD the free zone stays black, for every HUD position, pixel size and at the
+            // extremes of tilt and swipe.
+            for ((w, h) in FORMATS) for (hud in HudPosition.values()) {
+                for (p in listOf(1, 2, 4)) frames += FrameSpec("zone-${hud.name.lowercase()}-${w}x$h-p$p", w, h, p, hud, growth = 1f, hudHidden = true)
+                for ((i, m) in EXTREMES.withIndex()) {
+                    frames += FrameSpec("zone-${hud.name.lowercase()}-${w}x$h-x$i", w, h, 2, hud, growth = 1f, hudHidden = true,
+                        horizonX = m[0], horizonY = m[1], swipe = m[2])
+                }
             }
             return frames
         }
@@ -61,7 +87,8 @@ data class FrameSpec(
         /**
          * Reads `{"frames": [ {"name": "...", "width": 1080, "height": 2400, "pixelSize": 2,
          * "hud": "LOW", "time": "2026-12-17T21:45", "battery": 73, "pattern": false,
-         * "swipe": 0.5, "horizonX": 0, "horizonY": 0} ]}`.
+         * "swipe": 0.5, "horizonX": 0, "horizonY": 0, "leds": true, "growth": 0.5, "hudHidden": false} ]}`.
+         * Without "growth" the growth follows "time".
          */
         fun readSpecFile(file: File): List<FrameSpec> {
             val root = JsonReader().parse(file.readText())
@@ -83,6 +110,8 @@ data class FrameSpec(
                     horizonX = child.getFloat("horizonX", 0f),
                     horizonY = child.getFloat("horizonY", 0f),
                     leds = child.getBoolean("leds", true),
+                    growth = if (child.has("growth")) child.getFloat("growth") else null,
+                    hudHidden = child.getBoolean("hudHidden", false),
                 )
                 child = child.next
                 i++

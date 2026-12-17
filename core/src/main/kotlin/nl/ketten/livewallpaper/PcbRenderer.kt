@@ -52,10 +52,7 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
         Gdx.app.log("KETTEN", "PCB ${w}x$h: ${g.vertices.size / PcbGenerator.FLOATS_PER_VERTEX} vertices")
     }
 
-    /**
-     * The board, the LED glow (added to what lies under it) and the component bodies behind plant layer 2.
-     * [deltaX], [deltaY]: Δ in whole art pixels.
-     */
+    /** The board and the LED glow (added to what lies under it). [deltaX], [deltaY]: Δ in whole art pixels. */
     fun drawBoard(deltaX: Float, deltaY: Float, leds: Boolean) {
         drawRange(deltaX, deltaY, 0, parts[PcbGeometry.GLOW])
         if (leds) {
@@ -64,6 +61,10 @@ class PcbRenderer(private val generator: PcbGenerator = PcbGenerator()) : Dispos
             drawRange(deltaX, deltaY, parts[PcbGeometry.GLOW], parts[PcbGeometry.BACK] - parts[PcbGeometry.GLOW], blend = true)
             Gdx.gl.glDisable(GL20.GL_BLEND)
         }
+    }
+
+    /** Component bodies behind plant layer 2 (all of them stand in front of layer 1). */
+    fun drawBack(deltaX: Float, deltaY: Float) {
         drawRange(deltaX, deltaY, parts[PcbGeometry.BACK], parts[PcbGeometry.FRONT] - parts[PcbGeometry.BACK])
     }
 

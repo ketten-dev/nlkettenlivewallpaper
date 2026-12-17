@@ -27,6 +27,20 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
                 app.testPattern = !app.testPattern
                 log("test figure ${if (app.testPattern) "on" else "off"}")
             }
+            Input.Keys.G -> {
+                val g = app.growthOverride ?: app.growth
+                app.growthOverride = (g + if (shift()) -0.05f else 0.05f).coerceIn(0f, 1f)
+                log("growth g = ${"%.2f".format(app.growthOverride)}")
+            }
+            Input.Keys.T -> {
+                app.fixedTime = (app.fixedTime ?: LocalDateTime.now()).plusMinutes(if (shift()) -15 else 15)
+                app.growthOverride = null
+                log("time ${app.fixedTime}")
+            }
+            Input.Keys.D -> {
+                app.fixedTime = (app.fixedTime ?: LocalDateTime.now()).plusDays(if (shift()) -1 else 1)
+                log("date ${app.fixedTime}")
+            }
             Input.Keys.E -> {
                 app.ledsOn = !app.ledsOn
                 log("LEDs ${if (app.ledsOn) "on" else "off"}")
@@ -47,6 +61,8 @@ class DesktopControls(private val app: KettenWallpaperApp) : InputAdapter() {
         app.settingsChanged()
         return true
     }
+
+    private fun shift() = Gdx.input.isKeyPressed(Input.Keys.SHIFT_LEFT) || Gdx.input.isKeyPressed(Input.Keys.SHIFT_RIGHT)
 
     /** Launcher swipe in steps of a quarter: five home screens. */
     private fun swipe(step: Float) {

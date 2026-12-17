@@ -27,6 +27,7 @@ class FrameExporter(
         outDir.mkdirs()
         val report = StringBuilder()
         val keep = HashMap<String, com.badlogic.gdx.graphics.Pixmap>()
+        val coverage = HashMap<String, Int>()
         for (spec in frames) {
             app.pixelSizeOverride = spec.pixelSize
             app.hudPosition = spec.hud
@@ -37,14 +38,29 @@ class FrameExporter(
             app.horizonX = spec.horizonX
             app.horizonY = spec.horizonY
             app.ledsOn = spec.leds
+            app.growthOverride = spec.growth
+            app.hudHidden = spec.hudHidden
             val pixmap = app.renderToPixmap(spec.width, spec.height)
             val p = app.pixelSize()
+            val vegTop = app.lastVegetationTop
+            val leds = app.lastLedPoints
+            val ledR = app.lastLedRadius
             PixmapIO.writePNG(Gdx.files.absolute(File(outDir, spec.name + ".png").absolutePath), pixmap, Deflater.BEST_SPEED, true)
             if (runChecks) {
-                val failures = ArrayList(RenderChecks.check(pixmap, spec, p))
+                val failures = ArrayList(RenderChecks.check(pixmap, spec, p, vegTop))
                 spec.motionOf?.let { ref ->
                     val neutral = keep[ref]
-                    if (neutral == null) failures += "neutral frame $ref missing" else failures += RenderChecks.compareMotion(neutral, pixmap, spec)
+                    if (neutral == null) failures += "neutral frame $ref missing" else failures += RenderChecks.compareMotion(neutral, pixmap, spec, p, leds, ledR)
+                }
+                spec.sameAs?.let { ref ->
+                    val other = keep[ref]
+                    if (other == null) failures += "frame $ref missing" else failures += RenderChecks.compareSame(other, pixmap)
+                }
+                spec.coverageGroup?.let { group ->
+                    val c = RenderChecks.coverage(pixmap)
+                    val prev = coverage[group]
+                    if (prev != null && c <= prev) failures += "REQ-05: vegetation did not grow ($c pixels, before $prev)"
+                    coverage[group] = c
                 }
                 if (failures.isEmpty()) {
                     report.append("PASS ").append(spec.name).append('\n')
@@ -54,11 +70,11 @@ class FrameExporter(
                     failures.forEach { report.append("     ").append(it).append('\n') }
                 }
             }
-            if (frames.any { it.motionOf == spec.name }) keep[spec.name] = pixmap else pixmap.dispose()
+            if (frames.any { it.motionOf == spec.name || it.sameAs == spec.name }) keep[spec.name] = pixmap else pixmap.dispose()
         }
         keep.values.forEach { it.dispose() }
         if (runChecks) {
-            val summary = "${frames.size - failedFrames}/${frames.size} frames pass (REQ-01, -02, -03, -11, -12, -25)"
+            val summary = "${frames.size - failedFrames}/${frames.size} frames pass (REQ-01, -02, -03, -05, -06, -07, -11, -12, -25)"
             report.append(summary).append('\n')
             File(outDir, "report.txt").writeText(report.toString())
             Gdx.app.log("KETTEN", "render tests: $summary; report in ${File(outDir, "report.txt").absolutePath}")

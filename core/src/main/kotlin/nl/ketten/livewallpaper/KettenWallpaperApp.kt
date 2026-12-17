@@ -8,7 +8,7 @@ import java.time.LocalDateTime
 
 /**
  * Shared by all platforms. Renders on request only (SDD §2.1, §7) through the pipeline of SDD §4.2.
- * Scene so far: PCB with depth model and launcher swipe (phase 3), HUD block; palette pass and pixel grid (phase 2).
+ * Scene: PCB with depth model and launcher swipe (phase 3), vegetation growing with the clock (phase 4), HUD block.
  */
 class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdapter(), WallpaperEvents {
 
@@ -42,6 +42,18 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     var fixedTime: LocalDateTime? = null
     var testPattern = false
 
+    /** null = growth from the clock (SDD §6.1); otherwise a fixed g (desktop key G, frame export). */
+    var growthOverride: Float? = null
+
+    /** Render tests of the free zone (REQ-06): leave the HUD out. */
+    var hudHidden = false
+
+    /** Growth g and growth day of the current state; refreshed with the texts (minute tick, resume, settings). */
+    var growth = 1f
+        private set
+    var dayKey = 0
+        private set
+
     /** The two LEDs on the PCB (setting `leds_enabled`, SDD §3.3; the settings screen follows in phase 6). */
     var ledsOn = true
 
@@ -53,7 +65,10 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
 
     override fun create() {
         Gdx.graphics.isContinuousRendering = false
-        pipeline = RenderPipeline().also { it.create() }
+        pipeline = RenderPipeline().also {
+            it.create()
+            it.onVegetationReady = { if (visible) Gdx.graphics.requestRendering() }
+        }
         screenWidth = Gdx.graphics.backBufferWidth
         screenHeight = Gdx.graphics.backBufferHeight
         configure(screenWidth, screenHeight)
@@ -106,7 +121,11 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val p = pipeline ?: throw IllegalStateException("not created")
         configure(width, height)
         refreshTexts()
+        p.awaitVegetation()
         p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
+        lastVegetationTop = p.vegetationTop(deltaY(p))
+        lastLedPoints = p.ledLightPoints(deltaX(p), deltaY(p)).copyOf()
+        lastLedRadius = p.ledLightRadius
         val target = FrameBuffer(Pixmap.Format.RGBA8888, width, height, false)
         target.begin()
         p.renderPalette()
@@ -117,9 +136,18 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         return pixmap
     }
 
+    /** Of the last [renderToPixmap], in art px: highest vegetation row, LED light points and their reach. */
+    var lastVegetationTop = -1f
+        private set
+    var lastLedPoints = FloatArray(4)
+        private set
+    var lastLedRadius = 0f
+        private set
+
     private fun configure(w: Int, h: Int) {
         val p = pipeline ?: return
         p.testPattern = testPattern
+        p.drawHud = !hudHidden
         p.configure(w, h, pixelSize(), hudPosition)
     }
 
@@ -174,6 +202,12 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
 
     private fun refreshTexts() {
         val now = fixedTime ?: LocalDateTime.now()
+        growth = growthOverride ?: GrowthClock.growth(now)
+        dayKey = GrowthClock.dayKey(now)
+        pipeline?.let {
+            it.growth = growth
+            it.setDay(dayKey)
+        }
         pipeline?.hud?.setTexts(
             HudFormat.time(now.toLocalTime()),
             HudFormat.date(now.toLocalDate(), platform.languageCode()),

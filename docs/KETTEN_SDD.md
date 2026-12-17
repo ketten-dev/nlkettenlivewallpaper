@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.18 |
+| **Versie** | 3.19 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -56,7 +56,7 @@ Een levend, organisch-elektronisch tafereel op het Android-startscherm (en optio
 
 ## 2. Architectuur
 
-LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 t/m 3 zijn ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag, intensiteit-FBO, palet-pass met Bayer-dithering, `pixelSize`, frame-export, `renderTests`, de procedurele printplaat (`PcbGenerator`, `PcbRenderer`, `shaders/pcb.*`), `DepthModel` en de launcher-swipe. De Android-build en lint zijn schoon; REQ-16 en de swipe moeten nog op een toestel worden gecontroleerd. Ga verder met fase 4.
+LibGDX multi-module-project, opgezet met **gdx-liftoff** (Kotlin, platforms Android + LWJGL3, extensie FreeType). Package en `applicationId`: `nl.ketten.livewallpaper` (§0). Het skelet staat al in de repository (fase 0): LibGDX 1.14.2, `minSdkVersion 26`, `versionCode 10`, `versionName "2.0.0"`, een `KettenWallpaperApp` die alleen zwart tekent, en de standaard `AndroidLauncher` van liftoff. Maak het project niet opnieuw aan. Fase 1 t/m 4 zijn ook al gebouwd (zie `docs/DECISIONS.md`): wallpaper-service, `SettingsActivity` met de knop "Instellen als achtergrond", HUD met live batterij, rendering op aanvraag, intensiteit-FBO, palet-pass met Bayer-dithering, `pixelSize`, frame-export, `renderTests`, de procedurele printplaat (`PcbGenerator`, `PcbRenderer`, `shaders/pcb.*`), `DepthModel`, de launcher-swipe, `GrowthClock` en de vegetatie van `LOW_VEGETATION` (`VegetationGenerator`, `VegetationRenderer`, `shaders/veg.*`). De Android-build en lint zijn schoon; REQ-16, de swipe en de groei moeten nog op een toestel worden gecontroleerd. Ga verder met fase 5.
 
 | Module | Verantwoordelijkheid | Belangrijkste klassen |
 |---|---|---|
@@ -394,8 +394,20 @@ v_i = b_i + (1 − b_i) · smoothstep(p_i)        // smoothstep(p) = p²(3 − 2
 - Segmenten worden quads met de attributen `a_start`, `a_end`, `a_side`, `a_t0`, `a_t1`, `a_width`, `a_intensity`, `a_windWeight`. Bladeren worden quads op een knooppunt met `a_t0` en een vorm-index.
 - De vertex-shader berekent `f = clamp((v_i − t0)/(t1 − t0), 0, 1)`. Het segment loopt van `a_start` tot `mix(a_start, a_end, f)`; bij `f = 0` is het ontaard en dus onzichtbaar. Bladeren schalen met `smoothstep(f)`.
 - Uniforms per laag: `v_i`, de verplaatsing `(1 − s_i)·Δ`, de windtijd en het seizoen.
-- Intensiteit per laag: laag 1 0.20–0.40, laag 2 0.35–0.60, laag 3 0.55–0.85, highlights tot 0.90. Hoger dan 0.90 alleen voor sneeuw, rijp en bliksem.
+- Intensiteit per laag: laag 1 0.20–0.40, laag 2 0.35–0.60, laag 3 0.50–0.85 (bladvulling 0.50 geeft het stippelraster van het originele ontwerp), highlights tot 0.90. Hoger dan 0.90 alleen voor sneeuw, rijp en bliksem.
 - **LED-licht op de planten** (alleen met `leds_enabled`, fase 4): de vegetatie-shader telt bij de intensiteit `0.35 · max(0, 1 − afstand / R)` op. De afstand wordt in art-pixels op het scherm gemeten vanaf het lichtpunt van elke LED: `ledPositions`, geprojecteerd met het dieptemodel en Δ, zodat het licht meeschuift. `R = 0.14 · artW`. Een verlichte plant komt nooit boven 0.85: tint 5 blijft voor de LED zelf, en het licht mag de planten niet wegbranden. Planten vóór een LED bedekken die gewoon, en worden dan als silhouet tegen het licht verlicht. Render-test: een frame met en zonder LED's; het verschil in de vegetatie ligt binnen `R` van de LED's.
+
+**Uitvoering (fase 4, `LOW_VEGETATION`)**, naar het originele KETTEN-ontwerp (ranken die het scherm omlijsten, gestippelde bladeren met nerven, varens, gloeiende knopen):
+
+- **Coördinaten:** art-pixels op het scherm bij neutrale Δ. Laag *i* staat op de printplaatrij `y = VP0.y·(1 − s_i)`; plantvoeten zijn de pads uit `layerPads`, geprojecteerd met `s_i`. De shader telt de verplaatsing `round((1 − s_i)·Δ)` als uniform op. De maateenheid is `k = min(artW, artH/2)/540`, zodat bladeren op brede schermen niet uitvergroten.
+- **Ranken:** space colonization per laag, met een dichtheidskaart: hoog langs de zijkanten (`exp(−(rand/0.13)²)`), een boog langs de bovenmarge, en een laag basisniveau (laag 1: 0.07, laag 2: 0.02, laag 3: 0.006), zodat het midden boven het logo open blijft. Stap 3/4/5 eenheden, invloedstraal 70/90/110, doodstraal 2.2 × stap. Stammen stijgen recht op tot een aantrekpunt binnen bereik komt. Een knoop krijgt na de eerste tak alleen met kans 0.10–0.14 een zijtak. De dikte volgt het pijpmodel (`r^2.2` = som van de kinderen); de toppen van de basis tellen als half dikke takken, omdat de groei van de dag erop verder gaat. Daarna twee rondes Laplace-afvlakking per fase. Laag 3 heeft twee hoofdranken bij de zijranden, laag 2 vier, laag 1 negen.
+- **Versiering:** bladeren (ovaal met punt, rand in `leafEdge`, gestippelde vulling, middennerf en drie paar zijnerven in `vein`); bovenin hangen bladeren naar beneden. Verder rankkrullen en knoppen op de toppen, hangende scheuten met een knop onder de boog, gloeiende knopen (`highlight`) op dikke stammen, en wortels die vanaf de voeten over de printplaat lopen.
+- **Overige planten:** laag 1 heeft lage struiken en gras langs de horizon (basis). Laag 2 heeft twee rododendrons (takken met rozetten van lange bladeren en bloemtrossen), twee varens en gras. Laag 3 heeft twee varengroepen met gebogen bladen en gelobde veren die naar de top kleiner worden, gras aan de zijkanten en een kiemplantje in het midden. Het midden van de voorste lagen blijft laag, zodat de blikvangers op de printplaat zichtbaar blijven.
+- **Twee seeds:** eerst de basis met een vaste seed: aantrekpunten in het onderste deel van het groeigebied (laag 1: 42%, laag 2: 22%, laag 3: 8%), afgevlakt en met diktes, en meteen als eerste deel van de mesh weggeschreven (`baseVertices`). Daarna groeit de dag met de dagseed verder vanaf de basis. Geboortetijden: de basis heeft `t = 0` en is dus altijd zichtbaar; dagdelen krijgen `t` uit hun groeironde, geschaald naar `b_i..0.97`, zodat alles om 22:00 volgroeid is. Bladeren openen in 0.03 na hun knoop.
+- **Vrije zones:** het HUD-blok wordt per laag verbreed met de grootste verplaatsing van die laag (`(1 − s_i)·(0.08w + 1)` en `(1 − s_i)·(0.03h + 1)`), de wind van fase 5 (`2 · factor_i`) en de 2 art-pixels marge. Knopen houden afstand met hun dikte erbij; een blad, varenveer of krul die de zone zou raken, wordt weggelaten. Bovenmarge: 0.055h (48 dp op gangbare telefoons); de cutout-rechthoeken volgen via `PlatformBridge` in fase 6.
+- **Mesh:** per vertex anchor, target, offset, `t0`, `t1`, intensiteit en windgewicht (10 floats). Per laag in stukken van hooguit 65 000 vertices (short-indices). Ongeveer 130 000 vertices in totaal, 5 MB.
+- **Volgorde:** printplaat en gloed → laag 1 → behuizingen achter laag 2 → laag 2 → behuizingen ervoor, LED's en lichtkrans → laag 3 → HUD.
+- **Generatie:** op een werkthread (`VegetationRenderer`) bij een nieuwe dag, een andere HUD-positie of een ander formaat; 30–80 ms op de desktop. De oude vegetatie blijft staan tot de nieuwe klaar is. Bij een fout: loggen, en alleen printplaat en HUD tonen.
 
 **Biomen (parametersets van dezelfde generator)**
 
@@ -536,7 +548,7 @@ Neerslag is ook animatie (§7). Het aantal deeltjes is vast begrensd en gealloce
 - **D** = test op het toestel (handmatig met checklist, of via `adb`).
 - **I** = inspectie of code review.
 
-**Render-testmatrix** (Gradle-taak `./gradlew lwjgl3:renderTests`, rapport in `build/render-tests/report.txt`; de taak faalt als een beeld faalt). Stand na fase 2: 4 formaten × `pixelSize` 1–4 × 3 HUD-posities, plus het testbeeld per formaat en `pixelSize` (64 beelden). Breid de matrix per fase uit tot: 5 biomen × 4 seizoenen × 6 weertypes × `g ∈ {0, 0.5, 1}` × 3 HUD-posities, op de formaten 1080×2400, 1080×1920, 1812×2176 en 1600×2560. Daarvan een representatieve deelverzameling per commit, de volledige matrix per fase.
+**Render-testmatrix** (Gradle-taak `./gradlew lwjgl3:renderTests`, rapport in `build/render-tests/report.txt`; de taak faalt als een beeld faalt). Stand na fase 4 (196 beelden): 4 formaten × `pixelSize` 1–4 × 3 HUD-posities en het testbeeld (64); per formaat een neutraal frame, swipe 0/1, horizon ±1 in X en Y, LED's uit, een herhaling van het neutrale frame (REQ-07) en `g` 0, 0.5 en 1 zonder HUD (REQ-02 en -05); per formaat en HUD-positie de vrije zone bij `g = 1` zonder HUD op `pixelSize` 1, 2 en 4 en in de vier hoeken van kantelen en swipen (REQ-06). Breid de matrix per fase uit tot: 5 biomen × 4 seizoenen × 6 weertypes × `g ∈ {0, 0.5, 1}` × 3 HUD-posities, op de formaten 1080×2400, 1080×1920, 1812×2176 en 1600×2560. Daarvan een representatieve deelverzameling per commit, de volledige matrix per fase.
 
 | ID | Eis | Test |
 |---|---|---|

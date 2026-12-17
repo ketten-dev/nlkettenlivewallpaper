@@ -4,6 +4,8 @@ import com.badlogic.gdx.graphics.Pixmap
 import nl.ketten.livewallpaper.HudLayout
 import nl.ketten.livewallpaper.Palette
 import nl.ketten.livewallpaper.TestPattern
+import kotlin.math.ceil
+import kotlin.math.hypot
 
 /**
  * Pixel checks for rendered frames (SDD §10, type R). The pixmap comes straight from the
@@ -12,8 +14,11 @@ import nl.ketten.livewallpaper.TestPattern
 object RenderChecks {
     private val PALETTE_RGB = Palette.RGBA.map { it ushr 8 }.toSet()
 
-    /** Returns the failed checks; empty means the frame passes. */
-    fun check(pm: Pixmap, spec: FrameSpec, pixelSize: Int): List<String> {
+    /**
+     * Returns the failed checks; empty means the frame passes. [vegTop]: highest art row the vegetation reaches
+     * in this frame (−1 without vegetation).
+     */
+    fun check(pm: Pixmap, spec: FrameSpec, pixelSize: Int, vegTop: Float = -1f): List<String> {
         val w = pm.width
         val h = pm.height
         val buf = pm.pixels
@@ -54,9 +59,9 @@ object RenderChecks {
         }
 
         if (!spec.pattern) {
-            // REQ-02 (no vegetation yet): above the PCB and outside the HUD block everything is pure black.
+            // REQ-02: above the PCB and the vegetation, outside the HUD block, everything is pure black.
             val b = HudLayout.blockBounds(spec.hud, w, h)
-            val pcbTop = (PCB_TOP * h).toInt()
+            val pcbTop = maxOf((PCB_TOP * h).toInt(), (ceil(vegTop).toInt() + 2) * pixelSize)
             var bad = 0
             var first = ""
             for (y in pcbTop until h) for (x in 0 until w) {
@@ -66,7 +71,20 @@ object RenderChecks {
                     bad++
                 }
             }
-            if (bad > 0) failures += "REQ-02: $bad non-black pixels above the PCB outside the HUD block, first $first"
+            if (bad > 0) failures += "REQ-02: $bad non-black pixels above the PCB and the vegetation outside the HUD block, first $first"
+            if (spec.hudHidden) {
+                // REQ-06: no vegetation in the HUD block plus a margin of 2 art pixels.
+                val m = 2 * pixelSize
+                var z = 0
+                var firstZ = ""
+                for (y in maxOf(0, b[1] - m) until minOf(h, b[3] + m)) for (x in maxOf(0, b[0] - m) until minOf(w, b[2] + m)) {
+                    if (rgb(x, y) != 0) {
+                        if (z == 0) firstZ = "(%d,%d)=#%06X".format(x, y, rgb(x, y))
+                        z++
+                    }
+                }
+                if (z > 0) failures += "REQ-06: $z non-black pixels in the free zone, first $firstZ"
+            }
         } else {
             // Exact tints k/5 must come out as solid palette colour k, without dither (SDD §4.2).
             val artW = (w + pixelSize - 1) / pixelSize
@@ -89,7 +107,7 @@ object RenderChecks {
      * REQ-11/-12: compared with the neutral frame, the HUD block is pixel-identical (s = 1, no
      * displacement) and the PCB has moved.
      */
-    fun compareMotion(neutral: Pixmap, moved: Pixmap, spec: FrameSpec): List<String> {
+    fun compareMotion(neutral: Pixmap, moved: Pixmap, spec: FrameSpec, pixelSize: Int, leds: FloatArray, ledRadius: Float): List<String> {
         val failures = ArrayList<String>()
         if (neutral.width != moved.width || neutral.height != moved.height) return listOf("size differs from the neutral frame")
         val w = moved.width
@@ -107,7 +125,46 @@ object RenderChecks {
         var pcbDiff = 0
         for (y in 0 until (PCB_TOP * h).toInt()) for (x in 0 until w) if (!same(x, y)) pcbDiff++
         if (pcbDiff == 0) failures += "REQ-12: the PCB did not change (expected movement or LEDs off)"
+        if (!spec.leds) {
+            // SDD §6.2: switching the LEDs only changes things within reach of their light.
+            val reach = (ledRadius + 3f) * pixelSize
+            var far = 0
+            var firstFar = ""
+            for (y in 0 until h) for (x in 0 until w) {
+                if (same(x, y)) continue
+                val ax = (x + 0.5f)
+                val ay = (y + 0.5f)
+                val d0 = hypot(ax - leds[0] * pixelSize, ay - leds[1] * pixelSize)
+                val d1 = hypot(ax - leds[2] * pixelSize, ay - leds[3] * pixelSize)
+                if (minOf(d0, d1) > reach) {
+                    if (far == 0) firstFar = "($x,$y)"
+                    far++
+                }
+            }
+            if (far > 0) failures += "LED light: $far changed pixels out of reach of the LEDs, first $firstFar"
+        }
         return failures
+    }
+
+    /** REQ-07: pixel-identical. */
+    fun compareSame(a: Pixmap, b: Pixmap): List<String> {
+        if (a.width != b.width || a.height != b.height) return listOf("REQ-07: size differs")
+        val pa = a.pixels
+        val pb = b.pixels
+        var diff = 0
+        for (i in 0 until a.width * a.height * 4) if (pa.get(i) != pb.get(i)) diff++
+        return if (diff == 0) emptyList() else listOf("REQ-07: $diff bytes differ from the same input")
+    }
+
+    /** Non-black pixels above the PCB: how much vegetation there is. */
+    fun coverage(pm: Pixmap): Int {
+        val buf = pm.pixels
+        var n = 0
+        for (y in (PCB_TOP * pm.height).toInt() until pm.height) for (x in 0 until pm.width) {
+            val i = (y * pm.width + x) * 4
+            if (buf.get(i).toInt() != 0 || buf.get(i + 1).toInt() != 0 || buf.get(i + 2).toInt() != 0) n++
+        }
+        return n
     }
 
     /** Highest point the PCB can reach: far edge 0.18h plus the largest upward tilt 0.03h, with margin. */
