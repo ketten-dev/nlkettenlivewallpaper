@@ -85,7 +85,7 @@ class VegetationGeneratorTest {
     fun meshContract() {
         val p = params(540, 1200)
         val g = VegetationGenerator().generate(p)
-        val ranges = arrayOf(0.2f..0.4f, 0.35f..0.6f, 0.5f..0.9f)
+        val ranges = arrayOf(0.25f..0.65f, 0.4f..0.95f, 0.5f..1f)
         for (li in 0..2) {
             val l = g.layers[li]
             assertTrue(l.vertexCount > 1000, "layer $li too empty: ${l.vertexCount}")
@@ -104,7 +104,10 @@ class VegetationGeneratorTest {
                 assertTrue(t0 in 0f..1f && t1 in 0f..1f && t0 <= t1, "layer $li: birth window $t0..$t1")
                 if (vi < l.baseVertices) assertTrue(t1 <= b, "layer $li: base part born at $t1 > $b")
                 else assertTrue(t1 > b || t0 > 0f || t1 == 0f, "layer $li: day part")
-                assertTrue(v[i + 8] in ranges[li], "layer $li: intensity ${v[i + 8]}")
+                val inten = v[i + 8]
+                // Negative: amber accents of 1/3..1 (shaders/veg.frag).
+                if (inten < 0f) assertTrue(-inten in 0.3f..1f, "layer $li: amber ${-inten}")
+                else assertTrue(inten in ranges[li], "layer $li: intensity $inten")
                 assertTrue(v[i + 9] in 0f..1f)
                 assertTrue(v[i + 10] >= 1f && v[i + 10] < 8f, "layer $li: thickening ${v[i + 10]}")
                 assertTrue(v[i + 12] in 0f..1f)

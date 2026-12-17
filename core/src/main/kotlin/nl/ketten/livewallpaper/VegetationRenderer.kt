@@ -31,6 +31,9 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
     private var meshes: Array<Array<Mesh>> = Array(3) { emptyArray() }
     private var current: VegetationParams? = null
 
+    /** Mosaic unit in art px: tiles of 2 units with a joint of 1, on every screen the same physical size. */
+    private var mosaic = 1
+
     @Volatile private var requested: VegetationParams? = null
     @Volatile private var finished: Pair<VegetationParams, VegetationGeometry?>? = null
     private var job: Future<*>? = null
@@ -73,6 +76,7 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         finished = null
         if (f.first != requested) return
         projection.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
+        mosaic = maxOf(1, Math.round(minOf(artW.toFloat(), artH * 0.5f) / 540f))
         disposeMeshes()
         val g = f.second
         geometry = g
@@ -113,6 +117,9 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         shader.setUniformf("u_ledGain", LED_GAIN[layer])
         shader.setUniformf("u_backlit", if (layer == 2) 1f else 0f)
         shader.setUniformf("u_shift", shiftX, shiftY)
+        shader.setUniformf("u_shiftPx", shiftX, shiftY)
+        shader.setUniformf("u_cell", 3f * mosaic)
+        shader.setUniformf("u_gap", mosaic.toFloat())
         shader.setUniformf("u_led0", leds[0], leds[1])
         shader.setUniformf("u_led1", leds[2], leds[3])
         shader.setUniformf("u_ledR", ledRadius)

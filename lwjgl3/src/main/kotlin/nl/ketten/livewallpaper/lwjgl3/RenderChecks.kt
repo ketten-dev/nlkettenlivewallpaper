@@ -61,7 +61,8 @@ object RenderChecks {
         if (!spec.pattern) {
             // REQ-02: above the PCB and the vegetation, outside the HUD block, everything is pure black.
             val b = HudLayout.blockBounds(spec.hud, w, h)
-            val pcbTop = maxOf((PCB_TOP * h).toInt(), (ceil(vegTop).toInt() + 2) * pixelSize)
+            // + 4 art px: the glow of the palette pass reaches 2 art px beyond the plants.
+            val pcbTop = maxOf((PCB_TOP * h).toInt(), (ceil(vegTop).toInt() + 4) * pixelSize)
             var bad = 0
             var first = ""
             for (y in pcbTop until h) for (x in 0 until w) {
@@ -94,7 +95,8 @@ object RenderChecks {
                 val (ax0, ax1) = TestPattern.barColumns(artW, k)
                 val expected = Palette.RGBA[k] ushr 8
                 var bad = 0
-                for (y in ay0 * pixelSize until minOf(ay1 * pixelSize, h)) for (x in ax0 * pixelSize until minOf(ax1 * pixelSize, w)) {
+                // The glow of the palette pass reaches 2 art px into a dark bar from bright neighbours.
+                for (y in (ay0 + 2) * pixelSize until minOf((ay1 - 2) * pixelSize, h)) for (x in (ax0 + 2) * pixelSize until minOf((ax1 - 2) * pixelSize, w)) {
                     if (rgb(x, y) != expected) bad++
                 }
                 if (bad > 0) failures += "tint $k: $bad pixels in the solid bar are not palette colour $k"

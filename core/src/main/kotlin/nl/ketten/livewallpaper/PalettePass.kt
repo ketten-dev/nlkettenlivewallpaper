@@ -9,7 +9,7 @@ import com.badlogic.gdx.graphics.glutils.ShaderProgram
 import com.badlogic.gdx.utils.Disposable
 import com.badlogic.gdx.utils.GdxRuntimeException
 
-/** Step 3 of the render pipeline (SDD §4.2): intensity FBO -> palette colours, scaled up by an exact integer. */
+/** Step 3 of the render pipeline (SDD §4.2): intensity FBO -> palette colours with glow, scaled up by an exact integer. */
 class PalettePass : Disposable {
     private val shader = ShaderProgram(
         Gdx.files.internal("shaders/palette.vert"), Gdx.files.internal("shaders/palette.frag")

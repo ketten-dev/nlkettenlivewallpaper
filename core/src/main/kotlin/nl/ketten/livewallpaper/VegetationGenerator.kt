@@ -110,22 +110,26 @@ class VegetationGenerator(private val seed: Long = SEED) {
         private const val LEAF_TIME = 0.03f
         private const val MAX_CHUNK = 65000
 
+        /** Amber accents: negative intensities (see shaders/veg.frag), amber ramp 1/3, 2/3. */
+        private const val AMBER_MID = -0.67f
+        private const val AMBER_LIGHT = -1f
+
         /** A fully grown vine may get this much thicker than the base style's maxR. */
         private const val FULL_R = 1.6f
 
         private val STYLES = arrayOf(
-            // far: thin, dim, a lattice behind everything
-            Style(stem = 0.26f, trunk = 0.24f, bark = 0.3f, highlight = 0.4f, leafFill = 0.22f, leafEdge = 0.3f, vein = 0.36f,
-                size = 0.5f, step = 3f, tipR = 0.5f, maxR = 1.3f, influence = 70f, baseAttractors = 130, dayAttractors = 300,
-                baseHeight = 0.42f, branch = 0.14f, leafChance = 0.3f),
+            // far: a few dim vines at the sides, shrubs and grass on the horizon
+            Style(stem = 0.38f, trunk = 0.36f, bark = 0.5f, highlight = 0.6f, leafFill = 0.3f, leafEdge = 0.44f, vein = 0.46f,
+                size = 0.6f, step = 3f, tipR = 0.5f, maxR = 1.4f, influence = 70f, baseAttractors = 70, dayAttractors = 150,
+                baseHeight = 0.35f, branch = 0.1f, leafChance = 0.22f),
             // middle
-            Style(stem = 0.4f, trunk = 0.37f, bark = 0.45f, highlight = 0.6f, leafFill = 0.37f, leafEdge = 0.45f, vein = 0.56f,
-                size = 0.72f, step = 4f, tipR = 0.5f, maxR = 2.6f, influence = 90f, baseAttractors = 50, dayAttractors = 300,
-                baseHeight = 0.22f, branch = 0.12f, leafChance = 0.3f),
-            // near: the heroes
-            Style(stem = 0.6f, trunk = 0.5f, bark = 0.6f, highlight = 0.85f, leafFill = 0.5f, leafEdge = 0.6f, vein = 0.8f,
-                size = 1f, step = 5f, tipR = 0.6f, maxR = 4.4f, influence = 110f, baseAttractors = 14, dayAttractors = 260,
-                baseHeight = 0.08f, branch = 0.1f, leafChance = 0.34f),
+            Style(stem = 0.62f, trunk = 0.58f, bark = 0.8f, highlight = 0.95f, leafFill = 0.46f, leafEdge = 0.7f, vein = 0.66f,
+                size = 0.85f, step = 4f, tipR = 0.5f, maxR = 3.2f, influence = 90f, baseAttractors = 40, dayAttractors = 190,
+                baseHeight = 0.2f, branch = 0.09f, leafChance = 0.2f),
+            // near: two heavy vines with a neon core, big leaves
+            Style(stem = 0.82f, trunk = 0.78f, bark = 1f, highlight = 1f, leafFill = 0.58f, leafEdge = 0.9f, vein = 0.8f,
+                size = 1.25f, step = 5f, tipR = 0.6f, maxR = 5f, influence = 110f, baseAttractors = 14, dayAttractors = 170,
+                baseHeight = 0.08f, branch = 0.08f, leafChance = 0.22f),
         )
     }
 
@@ -194,9 +198,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
 
             // ---- permanent base: fixed seed
             when (li) {
-                0 -> { horizonShrubs(baseRnd); grassRow(baseRnd, 7, 0f, 0f) }
-                1 -> grassRow(baseRnd, 8, 0f, 0f)
-                2 -> grassRow(baseRnd, 3, 0f, 0f)
+                0 -> { horizonShrubs(baseRnd); grassRow(baseRnd, 4, 0f, 0f) }
+                1 -> grassRow(baseRnd, 4, 0f, 0f)
+                2 -> grassRow(baseRnd, 2, 0f, 0f)
             }
             vines.roots(baseRnd)
             vines.growBase()
@@ -207,20 +211,22 @@ class VegetationGenerator(private val seed: Long = SEED) {
             val baseVertices = out.total
 
             when (li) {
-                0 -> grassRow(dayRnd, 5, base, base + 0.4f * (1f - base))
+                0 -> grassRow(dayRnd, 3, base, base + 0.4f * (1f - base))
                 1 -> {
-                    shrub(dayRnd, 0.11f, base, 0.75f)
-                    shrub(dayRnd, 0.89f, base + 0.1f, 0.8f)
-                    fern(dayRnd, 0.3f, 3, base + 0.05f, 0.7f)
-                    fern(dayRnd, 0.7f, 3, base + 0.1f, 0.75f)
-                    grassRow(dayRnd, 8, base, 0.5f)
+                    for (q in 0 until 3) sprout(dayRnd, 0.36f + 0.14f * q + dayRnd.range(-0.04f, 0.04f), base + 0.05f * q, 0.6f + 0.1f * q)
+                    sparkles(dayRnd, 8, base, 0.95f)
+                    // Open ground as in the original artwork: one fern per side, young plants in the middle.
+                    fern(dayRnd, 0.22f, 2, base + 0.05f, 0.7f)
+                    fern(dayRnd, 0.78f, 2, base + 0.1f, 0.75f)
+                    grassRow(dayRnd, 4, base, 0.5f)
                 }
                 2 -> {
                     // In the corners, arching inwards over the LEDs, which stay visible.
-                    fern(dayRnd, 0.025f, 4, base, 0.62f, lean = -1f)
-                    fern(dayRnd, 0.975f, 4, base + 0.05f, 0.7f, lean = -1f)
-                    grassRow(dayRnd, 7, base, 0.45f)
+                    fern(dayRnd, 0.025f, 3, base, 0.62f, lean = -1f)
+                    fern(dayRnd, 0.975f, 3, base + 0.05f, 0.7f, lean = -1f)
+                    grassRow(dayRnd, 4, base, 0.45f)
                     seedling(dayRnd, 0.5f + dayRnd.range(-0.08f, 0.08f), 0.1f, 0.45f)
+                    sparkles(dayRnd, 12, base, 0.95f)
                 }
             }
             vines.emit(day = true)
@@ -253,7 +259,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
             /** Feet of the vines: towards the sides for the near layers, spread for the far one. */
             init {
                 val targets = when (li) {
-                    0 -> FloatArray(9) { (it + 0.5f) / 9f + baseRnd.range(-0.03f, 0.03f) }
+                    0 -> floatArrayOf(0.03f, 0.16f, 0.84f, 0.97f)
                     1 -> floatArrayOf(0.035f, 0.2f, 0.8f, 0.965f)
                     else -> floatArrayOf(0.07f, 0.93f)
                 }
@@ -282,7 +288,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 val edge = exp(-(edgeD / 0.13f).pow(2))
                 val topBand = exp(-((1f - vy) / 0.1f).pow(2))
                 return when (li) {
-                    0 -> max(edge * 0.8f, topBand * 0.6f) + 0.07f
+                    0 -> max(edge * 0.8f, topBand * 0.5f) + 0.03f
                     1 -> max(edge, topBand * 0.6f) + 0.02f
                     else -> max(edge, topBand * 0.7f) + 0.006f
                 }
@@ -497,7 +503,7 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 for (n in 0 until nx.size) {
                     if (parent[n] >= 0) continue
                     val count = if (li == 2) rnd.int(3, 6) else rnd.int(2, 4)
-                    repeat(count) { root(rnd, nx[n], ny[n], (if (rnd.chance(0.5f)) PI.toFloat() else 0f) + rnd.range(-0.9f, 0.9f), rnd.range(22f, 48f) * k * st.size, (st.maxR * k * 0.7f).coerceAtLeast(0.7f), 0) }
+                    repeat(count) { root(rnd, nx[n], ny[n], (if (rnd.chance(0.5f)) PI.toFloat() else 0f) + rnd.range(-0.9f, 0.9f), rnd.range(30f, 80f) * k * st.size, (st.maxR * k * 0.6f).coerceAtLeast(0.7f), 0) }
                 }
             }
 
@@ -518,10 +524,11 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     if (!free(x1, y1, r0)) return
                     val ra = r0 * (1f - i.toFloat() / n) + 0.5f
                     val rb = r0 * (1f - (i + 1f) / n) + 0.5f
-                    out.rim = 0.35f
-                    out.segment(x, y, x1, y1, ra, rb, 0f, 0f, st.trunk, 0f, 0f)
-                    if (li == 2 && i == n / 2 && rnd.chance(0.35f)) out.disc(x1, y1, 1.1f * k, 0f, 0f, st.highlight, 0f)
-                    if (level == 0 && i > 0 && rnd.chance(0.18f)) root(rnd, x1, y1, a + rnd.range(-0.8f, 0.8f), len * 0.4f, rb, 1)
+                    out.rim = 0.6f
+                    out.segment(x, y, x1, y1, ra, rb, 0f, 0f, if (level == 0) st.bark else st.stem, 0f, 0f)
+                    // Energy in the roots: green and amber points, as in the original artwork.
+                    if (rnd.chance(0.14f)) out.disc(x1, y1, 0.9f * k, 0f, 0f, if (rnd.chance(0.5f)) AMBER_MID else st.highlight, 0f)
+                    if (level < 2 && i > 0 && rnd.chance(0.2f)) root(rnd, x1, y1, a + rnd.range(-0.8f, 0.8f), len * 0.45f, rb, level + 1)
                     x = x1
                     y = y1
                 }
@@ -562,7 +569,9 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     val tLeaf0 = t1[n]
                     val tLeaf1 = min(1f, t1[n] + LEAF_TIME)
                     val height = (ny[n] - groundY) / (top - groundY)
-                    if (r[n] >= 1.1f && li > 0 && rnd.chance(0.16f)) out.disc(nx[n], ny[n], max(1.1f, r[n] * 0.55f), t1[n], t1[n], st.highlight, wind(ny[n]))
+                    if (r[n] >= 1.1f && li > 0 && rnd.chance(0.3f)) {
+                        out.disc(nx[n], ny[n], max(1.1f, r[n] * 0.45f), t1[n], t1[n], if (rnd.chance(0.22f)) AMBER_LIGHT else st.highlight, wind(ny[n]))
+                    }
                     if (height > 0.04f && rnd.chance(st.leafChance)) {
                         alt = -alt
                         val spread = rnd.range(0.75f, 1.25f)
@@ -575,11 +584,15 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     }
                     if (children[n] == 0 && depth(n) > 6) {
                         when {
-                            day && rnd.chance(0.5f) -> tendril(rnd, nx[n], ny[n], a, st.size * k * rnd.range(7f, 12f), t1[n], min(1f, t1[n] + 0.05f))
-                            day && li > 0 && rnd.chance(0.35f) -> bud(nx[n], ny[n], a, t1[n])
+                            day && rnd.chance(0.75f) -> tendril(rnd, nx[n], ny[n], a, st.size * k * rnd.range(10f, 20f), t1[n], min(1f, t1[n] + 0.05f))
+                            day && li > 0 && rnd.chance(0.4f) -> bud(nx[n], ny[n], a, t1[n], amber = rnd.chance(0.35f))
                         }
                     }
-                    if (day && li > 0 && height > 0.75f && r[n] < 1.5f && rnd.chance(0.05f)) pendant(rnd, nx[n], ny[n], t1[n])
+                    // Curls along the stems, as in the original artwork.
+                    if (day && r[n] < 1.6f && height > 0.1f && rnd.chance(0.05f)) {
+                        tendril(rnd, nx[n], ny[n], a + (if (rnd.chance(0.5f)) 1.1f else -1.1f), st.size * k * rnd.range(8f, 16f), t1[n], min(1f, t1[n] + 0.04f))
+                    }
+                    if (day && li > 0 && height > 0.7f && r[n] < 1.5f && rnd.chance(0.1f)) pendant(rnd, nx[n], ny[n], t1[n])
                 }
             }
 
@@ -601,12 +614,12 @@ class VegetationGenerator(private val seed: Long = SEED) {
                 }
             }
 
-            fun bud(x: Float, y: Float, a: Float, t: Float) {
-                val r0 = 1.6f * k * st.size + 0.4f
+            fun bud(x: Float, y: Float, a: Float, t: Float, amber: Boolean) {
+                val r0 = 1.4f * k * st.size + 0.4f
                 val bx = x + cos(a) * r0
                 val by = y + sin(a) * r0
                 if (!free(bx, by, r0 * 2f)) return
-                out.disc(bx, by, r0, t, min(1f, t + 0.04f), st.highlight, wind(by))
+                out.disc(bx, by, r0, t, min(1f, t + 0.04f), if (amber) AMBER_LIGHT else st.highlight, wind(by))
             }
 
             fun pendant(rnd: Rng, x0: Float, y0: Float, t: Float) {
@@ -632,7 +645,11 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     x = x1
                     y = y1
                 }
-                out.disc(x, y, 1.3f * k * st.size + 0.4f, tb, min(1f, tb + 0.03f), st.highlight, wind(y))
+                // A hanging amber charm, sometimes with a spark under it.
+                val cr = 1.3f * k * st.size + 0.4f
+                if (!free(x, y - cr, cr + 1f)) return
+                out.disc(x, y - cr, cr, tb, min(1f, tb + 0.03f), AMBER_MID, wind(y))
+                if (rnd.chance(0.4f)) sparkle(x, y - 4f * cr, 2.2f * cr, tb, min(1f, tb + 0.03f), AMBER_LIGHT)
             }
         }
 
@@ -769,6 +786,62 @@ class VegetationGenerator(private val seed: Long = SEED) {
                     }
                 }
             }
+        }
+
+        /** A small static spark: a plus with a bright centre. Fireflies and moving particles follow in phase 5. */
+        fun sparkle(x: Float, y: Float, r: Float, ta: Float, tb: Float, inten: Float) {
+            if (!free(x, y, r + 1f)) return
+            out.rim = 1f
+            out.line(x, y, x - r, y, x + r, y, 0.5f, ta, tb, inten, wind(y))
+            out.line(x, y, x, y - r, x, y + r, 0.5f, ta, tb, inten, wind(y))
+            out.rim = 0f
+        }
+
+        fun sparkles(rnd: Rng, n: Int, ta: Float, tb: Float) {
+            var placed = 0
+            var tries = 0
+            while (placed < n && tries < n * 40) {
+                tries++
+                val x = rnd.float() * w
+                val y = groundY + rnd.float() * (top - groundY)
+                val u = x / w
+                val edge = exp(-(min(u, 1f - u) / 0.2f).pow(2))
+                if (rnd.float() > edge + 0.05f || !free(x, y, 6f * k)) continue
+                val t = ta + (tb - ta) * rnd.float()
+                sparkle(x, y, rnd.range(1.5f, 3f) * k * st.size, t, min(1f, t + 0.03f), if (rnd.chance(0.45f)) AMBER_LIGHT else st.highlight)
+                placed++
+            }
+        }
+
+        /** A young plant: a curved stem with pairs of leaves and a bud, for the open middle behind the components. */
+        fun sprout(rnd: Rng, u: Float, ta: Float, tb: Float) {
+            val x0 = nearestFoot(u * w)
+            val ht = rnd.range(0.04f, 0.09f) * h
+            val n = 8
+            var x = x0
+            var y = groundY
+            var a = PI.toFloat() / 2f + rnd.range(-0.2f, 0.2f)
+            val bend = rnd.range(-0.5f, 0.5f)
+            for (i in 0 until n) {
+                a += bend / n
+                val x1 = x + cos(a) * ht / n
+                val y1 = y + sin(a) * ht / n
+                if (!free(x1, y1, 4f * k)) return
+                val tt0 = ta + (tb - ta) * i / n
+                val tt1 = ta + (tb - ta) * (i + 1) / n
+                out.rim = 0.7f
+                out.segment(x, y, x1, y1, max(0.5f, 0.9f * k * (1f - i.toFloat() / n)), 0.5f, tt0, tt1, st.stem, wind(y), wind(y1))
+                out.rim = 0f
+                if (i % 3 == 2) {
+                    val sz = st.size * k * rnd.range(9f, 15f) * (1f - 0.4f * i / n)
+                    leaf(x1, y1, a + 1f, sz, sz * 0.38f, tt1, min(1f, tt1 + 0.04f), 0.2f, outline = true, veins = true)
+                    leaf(x1, y1, a - 1f, sz, sz * 0.38f, tt1, min(1f, tt1 + 0.04f), -0.2f, outline = true, veins = true)
+                }
+                x = x1
+                y = y1
+            }
+            val br = 1.3f * k * st.size + 0.4f
+            if (free(x, y + br, br + 1f)) out.disc(x, y + br, br, tb, min(1f, tb + 0.03f), if (rnd.chance(0.5f)) AMBER_LIGHT else st.highlight, wind(y))
         }
 
         fun seedling(rnd: Rng, u: Float, ta: Float, tb: Float) {

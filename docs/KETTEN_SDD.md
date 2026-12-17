@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Versie** | 3.20 |
+| **Versie** | 3.21 |
 | **Datum** | 17 december 2026 |
 | **Eigenaar** | KETTEN (www.ketten.nl) |
 | **Platform** | Android, Kotlin + LibGDX, gebouwd in Android Studio |
@@ -217,18 +217,23 @@ De eerste keer dat `SettingsActivity` opent (via het app-icoon of via de wallpap
 
 ## 4. Visuele stijl en rendering
 
-### 4.1 Palet (zes tinten, groen monochroom op AMOLED-zwart)
+### 4.1 Palet (neongroen op AMOLED-zwart, met amber accenten)
+
+Naar het originele KETTEN-ontwerp (`KETTEN_Origineel_Logo_Ontwerp.jpeg`): een groene neonreeks van zes tinten en een amberreeks van drie voor accenten. Deze versie vervangt het zachtere groene palet van v3.19 (keuze van de eigenaar, 17-12-2026).
 
 | Index | Naam | Hex | Toepassing |
 |---|---|---|---|
 | 0 | AMOLED Zwart | `#000000` | Achtergrond; pixel uit |
-| 1 | Diep Bosgroen | `#143326` | Verre laag, PCB-sporen in de verte; het PCB-substraat dithert tussen 0 en 1 |
-| 2 | Schaduwmos | `#2B5843` | Middenlaag, PCB-sporen |
-| 3 | Varenblauwgroen | `#589376` | Voorgrond, datum, subtitel, contactregel |
-| 4 | Sproeigroen | `#A7CFAF` | Highlights, gloeiende sporen, vuurvliegjes, logo, tijd, batterij |
-| 5 | Rijpwit | `#E6F4E9` | Sneeuw, rijp, bliksem, kern van vuurvliegjes, brandende LED. Spaarzaam gebruiken. |
+| 1 | Diep Bosgroen | `#062B16` | Verre laag, PCB-substraat (dithert tussen 0 en 1), voegen van het mozaïek |
+| 2 | Schaduwgroen | `#0D5A2C` | Middenlaag, PCB-sporen, bladvulling |
+| 3 | Bladgroen | `#179447` | Voorgrond, datum, subtitel, contactregel |
+| 4 | Neongroen | `#2EE06E` | Ranken, bladranden, gloeiende sporen, logo, tijd, batterij |
+| 5 | Mintwit | `#B4FFD0` | Kernen van stammen, lichtpunten, brandende LED, rijp, bliksem. Spaarzaam gebruiken. |
+| 6 | Donker amber | `#5C3A00` | Rand van amber accenten |
+| 7 | Amber | `#D68A00` | Hangende bedeltjes, energie in de wortels |
+| 8 | Licht amber | `#FFC94A` | Knoppen, sterretjes, kralen |
 
-**Elke pixel op het scherm is exact één van deze zes kleuren** (REQ-01).
+**Elke pixel op het scherm is exact één van deze negen kleuren** (REQ-01).
 
 ### 4.2 Render-pipeline
 
@@ -242,9 +247,13 @@ De eerste keer dat `SettingsActivity` opent (via het app-icoon of via de wallpap
 
    met `bayer` een 4×4 Bayer-drempel in (0, 1), verankerd aan het art-pixelraster.
 
+   - **Amber:** een texel die als `(I, 0, 0)` is geschreven (groen kanaal duidelijk lager dan rood) krijgt de amberreeks: `a = clamp(floor(I · 3 + bayer), 0, 3)`, met 0 zwart en 1–3 index 6–8. Alles wat grijs schrijft, is groen.
+   - **Gloed:** een donkere groene texel (`I < 0.35`) krijgt licht van heldere buren (`I > 0.6`) tot 2 art-pixels ver: `I += 0.3 · Σ gewicht · (I_buur − 0.6)`, met gewicht 1 voor de vier directe buren en 0.5 voor de acht op afstand 2 en de diagonalen, tot hoogstens 0.35. De dither maakt daar een zachte halo van, zoals in het originele ontwerp.
+
    - `I = 0` geeft altijd index 0 (exact zwart).
    - Een exacte tint `I = k/5` geeft altijd effen index `k`, zonder dither. Gebruik dit voor HUD en logo. Dit klopt ook in een 8-bit FBO (51·k/255).
    - Waarden tussen twee tinten geven automatisch een Bayer-dither tussen die twee.
+   - Door de gloed is een effen vlak pas 2 art-pixels van een helderder vlak exact effen.
 
 Zo blijft elk effect binnen het palet. Er worden geen vooraf geditherde PNG's gebruikt.
 
@@ -406,6 +415,9 @@ v_i = b_i + (1 − b_i) · smoothstep(p_i)        // smoothstep(p) = p²(3 − 2
 - **Twee seeds:** eerst de basis met een vaste seed: aantrekpunten in het onderste deel van het groeigebied (laag 1: 42%, laag 2: 22%, laag 3: 8%), afgevlakt en met diktes, en meteen als eerste deel van de mesh weggeschreven (`baseVertices`). Daarna groeit de dag met de dagseed verder vanaf de basis. Geboortetijden: de basis heeft `t = 0` en is dus altijd zichtbaar; dagdelen krijgen `t` uit hun groeironde, geschaald naar `b_i..0.97`, zodat alles om 22:00 volgroeid is. Bladeren openen in 0.03 na hun knoop.
 - **Vrije zones:** het HUD-blok wordt per laag verbreed met de grootste verplaatsing van die laag (`(1 − s_i)·(0.08w + 1)` en `(1 − s_i)·(0.03h + 1)`), de wind van fase 5 (`2 · factor_i`) en de 2 art-pixels marge. Knopen houden afstand met hun dikte erbij; een blad, varenveer of krul die de zone zou raken, wordt weggelaten. Bovenmarge: 0.055h (48 dp op gangbare telefoons); de cutout-rechthoeken volgen via `PlatformBridge` in fase 6.
 - **Diktegroei:** een stam verdikt naarmate de rank erboven langer wordt. Per vertex staan een verdikkingsfactor (de dikte volgens het pijpmodel over de volgroeide rank, gedeeld door de begindikte, tot 1.6 × `maxR`) en `tEnd`, het geboortemoment van de laatste scheut erboven. De shader schaalt de breedte van 1 naar die factor tussen de geboorte van de stam (of `b_i` voor de basis) en `tEnd`. Nieuwe scheuten beginnen als dunne top. De vorm van de basis bij `g = 0` blijft elke dag gelijk (REQ-07); alleen de verdikking erna volgt de groei van de dag.
+- **Mozaïek (originele ontwerp):** planten zijn opgebouwd uit tegels van 2 eenheden met een voeg van 1 (eenheid `max(1, round(min(w, 0.5h)/540))` art-px), zoals een LED-matrix. In de voegen valt de intensiteit terug tot 30 %. Het raster schuift mee met de laag. Dunne ranken worden zo stippellijnen.
+- **Amber accenten:** in de mesh een negatieve intensiteit. Hangende bedeltjes onder ranken, een deel van de knoppen en kralen, lichtpunten in de wortels en losse sterretjes (vier armen, groen of amber) bij de randen. LED-licht valt alleen op groen.
+- **Uitvoering na de referentie:** helderder intensiteiten (laag 3 stengel 0.82, bladrand 0.9, stamkern 1.0), grotere en minder bladeren, meer krullen, lange heldere wortels over de printplaat, en een open grond: per kant één varen, jonge plantjes in het midden en weinig gras.
 - **Mesh:** per vertex anchor, target, offset, `t0`, `t1`, intensiteit, windgewicht, verdikkingsfactor, `tEnd` en tegenlicht-respons (13 floats). Per laag in stukken van hooguit 65 000 vertices (short-indices). Ongeveer 130 000 vertices in totaal, 7 MB.
 - **Volgorde:** printplaat en gloed → laag 1 → behuizingen achter laag 2 → laag 2 → behuizingen ervoor, LED's en lichtkrans → laag 3 → HUD.
 - **Generatie:** op een werkthread (`VegetationRenderer`) bij een nieuwe dag, een andere HUD-positie of een ander formaat; 30–80 ms op de desktop. De oude vegetatie blijft staan tot de nieuwe klaar is. Bij een fout: loggen, en alleen printplaat en HUD tonen.
