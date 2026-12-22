@@ -1,0 +1,5 @@
+{"frames": [
+  {"name": "evening", "width": 1080, "height": 2400, "hud": "LOW", "time": "2026-12-17T21:45"},
+  {"name": "afternoon", "width": 1080, "height": 2400, "hud": "LOW", "time": "2026-12-17T14:30"},
+  {"name": "evening-nohud", "width": 1080, "height": 2400, "hud": "LOW", "time": "2026-12-17T21:45", "hudHidden": true}
+]}

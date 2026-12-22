@@ -107,10 +107,10 @@ try {
     }
 
     Write-Host "==> Running unit tests, release lint, and building signed AAB..." -ForegroundColor Green
-    & .\gradlew testDebugUnitTest lintVitalRelease bundleRelease
+    & .\gradlew :core:test :android:lintVitalRelease :android:bundleRelease
     if ($LASTEXITCODE -ne 0) { throw "Gradle build failed with exit code $LASTEXITCODE" }
 
-    $aabPath = Join-Path $repoRoot "app\build\outputs\bundle\release\app-release.aab"
+    $aabPath = Join-Path $repoRoot "android\build\outputs\bundle\release\android-release.aab"
     if (-not (Test-Path $aabPath)) {
         throw "Expected AAB not found at $aabPath"
     }
