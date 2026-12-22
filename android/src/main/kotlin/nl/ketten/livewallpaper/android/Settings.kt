@@ -13,9 +13,15 @@ object Settings {
     const val FILE = "ketten_wallpaper_prefs"
     const val WIND = "wind_enabled"
     const val PARTICLES = "particles_enabled"
-    const val LEDS = "leds_enabled"
+    /** Until 2.0.0 one switch for all LEDs; who had it off starts with all lamps out. */
+    private const val LEDS_OLD = "leds_enabled"
+    const val LEDS_OUT = "leds_out"
+    const val TOUCH_RING = "touch_ring"
+    const val TOUCH_LEDS = "touch_leds"
     const val AMBER = "amber_hangers"
     const val BIOME = "biome"
+    const val PLANT_STYLE = "plant_style"
+    const val HUD_ENABLED = "hud_enabled"
     const val HUD_POSITION = "hud_position"
     const val HUD_ON_LOCKSCREEN = "hud_on_lockscreen"
     const val GYRO = "gyro_enabled"
@@ -35,9 +41,13 @@ object Settings {
         return WallpaperSettings(
             windEnabled = p.getBoolean(WIND, d.windEnabled),
             particlesEnabled = p.getBoolean(PARTICLES, d.particlesEnabled),
-            ledsEnabled = p.getBoolean(LEDS, d.ledsEnabled),
+            ledsOut = p.getInt(LEDS_OUT, if (p.getBoolean(LEDS_OLD, true)) d.ledsOut else 7),
+            touchRing = p.getBoolean(TOUCH_RING, d.touchRing),
+            touchLeds = p.getBoolean(TOUCH_LEDS, d.touchLeds),
             amberHangers = enumOr(p.getString(AMBER, null), d.amberHangers),
             biome = enumOr(p.getString(BIOME, null), d.biome),
+            plantStyle = enumOr(p.getString(PLANT_STYLE, null), d.plantStyle),
+            hudEnabled = p.getBoolean(HUD_ENABLED, d.hudEnabled),
             hudPosition = enumOr(p.getString(HUD_POSITION, null), d.hudPosition),
             hudOnLockscreen = p.getBoolean(HUD_ON_LOCKSCREEN, d.hudOnLockscreen),
             gyroEnabled = p.getBoolean(GYRO, d.gyroEnabled),

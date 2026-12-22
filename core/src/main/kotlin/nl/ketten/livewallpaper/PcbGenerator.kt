@@ -93,6 +93,9 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         val halo = MeshOut(vpx, vpy)
         val ledPositions = ArrayList<Float>()
 
+        /** Indices of the first LED in glow, on, off and halo: the lamps are switched one by one. */
+        val ledSplit = IntArray(4)
+
         /** Ends of the buses near the horizon: x, d of the middle of each bus (board). */
         val traceEnds = ArrayList<Float>()
 
@@ -116,8 +119,9 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
 
         fun build(): PcbGeometry {
             drawSubstrate()
+            avenue()
             leds()
-            repeat(2 + rnd.int(0, 3)) { bus() }
+            repeat(1 + rnd.int(0, 2)) { bus() }
             val layerPads = plantPads()
             placeHeroes()
             placeComponents()
@@ -231,6 +235,50 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
         }
 
         // ---------------------------------------------------------------- buses
+
+        /**
+         * The path of the [Avenue]: the main bus runs straight from the viewer to the light on the horizon, and for
+         * every row of trees a trace leaves it at 45° and ends in the socket of the tree.
+         */
+        fun avenue() {
+            val id = nextId++
+            for (i in -3..3) {
+                val x = vpx + i * 6.5f * k
+                var d = dNear
+                while (d < dFar - 1f) {
+                    val e = min(d * 1.35f, dFar)
+                    val s = vpy / e
+                    copper.segment(x, d, x, e, traceW * (if (i == 0) 1.6f else 1f), if (s > NEAR_S) Palette.tint(3) else Palette.tint(2))
+                    markSegment(x, d, x, e, id)
+                    d = e
+                }
+            }
+            for (li in 0..DepthModel.MIDDLE) {
+                val d = vpy / DepthModel.LAYER_DEPTHS[li]
+                val near = li >= DepthModel.MIDDLE - 1
+                for (sd in floatArrayOf(-1f, 1f)) for ((c, col) in Avenue.COLUMNS.withIndex()) {
+                    if (c > 1) continue
+                    val x = vpx + sd * col * w
+                    val from = vpx + sd * (if (c == 0) 19.5f * k else Avenue.COLUMNS[c - 1] * w)
+                    val run = abs(x - from)
+                    val rid = nextId++
+                    // Diagonal out of the bus, then straight on to the socket.
+                    val jog = min(run, 0.28f * w)
+                    var x0 = from
+                    var d0 = d - jog
+                    if (d0 < dNear) { x0 += sd * (dNear - d0); d0 = dNear }
+                    val tint = if (near) Palette.tint(4) else Palette.tint(3)
+                    val kneeX = from + sd * jog
+                    copper.segment(x0, d0, kneeX, d, traceW * 1.3f, tint)
+                    markSegment(x0, d0, kneeX, d, rid)
+                    copper.segment(kneeX, d, x, d, traceW * 1.3f, tint)
+                    markSegment(kneeX, d, x, d, rid)
+                    pads.ring(x, d, 15f * k, 3f * k, tint, square = false)
+                    pads.ring(x, d, 8f * k, 2f * k, Palette.tint(3), square = false)
+                    markRect(x - 15f * k, d - 15f * k, x + 15f * k, d + 15f * k, rid)
+                }
+            }
+        }
 
         /** A group of parallel traces from the bottom edge towards the horizon, with shared 45° jogs. */
         fun bus() {
@@ -500,6 +548,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 val hc = LED_LIGHT_HEIGHT * k
                 halo.haloDisc(x, d - 5f * k, hc, LED_HALO_RADIUS * k, LED_HALO)
                 ledPositions += x; ledPositions += d; ledPositions += hc
+                if (ledPositions.size == 3) listOf(glow, ledOn, ledOff, halo).forEachIndexed { i, m -> ledSplit[i] = m.idx.size }
             }
         }
 
@@ -865,7 +914,7 @@ class PcbGenerator(private val seed: Long = BASE_SEED) {
                 vo += lv.size
                 io += li.size
             }
-            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 11), glowVertices, haloVertices, ledPositions.toFloatArray(), traceEnds.toFloatArray())
+            return PcbGeometry(v, idx, layerPads, starts.copyOfRange(4, 11), glowVertices, haloVertices, ledPositions.toFloatArray(), traceEnds.toFloatArray(), ledSplit)
         }
     }
 
@@ -1204,6 +1253,8 @@ class PcbGeometry(
     val ledPositions: FloatArray = FloatArray(0),
     /** Bus ends near the horizon, x, d per bus (board); the far vegetation grows towards them. */
     val traceEnds: FloatArray = FloatArray(0),
+    /** Index count of the first LED within [GLOW], [LED_ON], [LED_OFF] and [HALO]. */
+    val ledSplit: IntArray = IntArray(4),
 ) {
     val frontIndexStart get() = parts[FRONT]
 

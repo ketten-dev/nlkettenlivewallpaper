@@ -20,6 +20,13 @@ class RenderPipeline : Disposable {
     private val pcb = PcbRenderer()
     private val veg = VegetationRenderer()
     private val particles = ParticleRenderer()
+    private val sky = SkyRenderer()
+    private val matrix = MatrixPass()
+    private var matrixReady = false
+    private val drawTile = { i: Int, texel: Float, x: Float, y: Float -> drawLayer(i, matrix, texel, x, y) }
+    private var tileDx = 0f
+    private var tileDy = 0f
+    private var tileLeds = true
     private var timeMode = TimeMode.DAY
     private var daylight = 1f
     private val ledPoints = FloatArray(4)
@@ -44,7 +51,7 @@ class RenderPipeline : Disposable {
     /** Wind (SDD §6.3): running animation time in seconds, and whether it blows. */
     var windTime: Double
         get() = veg.windTime
-        set(value) { veg.windTime = value }
+        set(value) { veg.windTime = value; veg.energyTime = value }
     var windOn: Boolean
         get() = veg.windOn
         set(value) { veg.windOn = value }
@@ -71,13 +78,39 @@ class RenderPipeline : Disposable {
     var particlesOn = true
 
     /** True while something moves on its own: then the app renders at max_fps (SDD §7). */
-    val animated get() = windOn || (particlesOn && particles.system.active)
+    val animated get() = tapAge >= 0f || lights.fading || moving
+    private val moving get() = windOn || (particlesOn && particles.system.active)
 
     /** Advances the animation by [dt] seconds (capped at 0.1 s). */
     fun step(dt: Float) {
         val d = minOf(dt, 0.1f)
-        windTime += d
+        lights.step(d)
+        veg.windTime += d
+        veg.energyTime += d * (if (charging) CHARGE_SPEED else 1f)
+        if (tapAge >= 0f) {
+            tapAge += d
+            if (tapAge > TAP_SECONDS) tapAge = -1f
+        }
         if (particlesOn) particles.system.update(d)
+    }
+
+    /** The phone is on the charger: the energy runs faster through the board. */
+    var charging = false
+
+    private var tapAge = -1f
+
+    /** The two LEDs and the avenue as lamps you can tap. */
+    val lights = LedLights().also { pcb.ledLevel = it.level; veg.ledLevel = it.level; veg.climb = it.climb }
+
+    /** The lamp that a tap at screen position ([x], [y]) means (row 0 = bottom), or −1. */
+    fun ledAt(x: Float, y: Float, deltaX: Float, deltaY: Float) =
+        LedLights.hit(x / pixelSize, y / pixelSize, ledLightPoints(deltaX, deltaY), artWidth, artHeight)
+
+    /** A tap at screen position ([x], [y]), row 0 = bottom: a ring of light runs over the plants. */
+    fun tap(x: Float, y: Float, age: Float = 0f) {
+        veg.tapX = x
+        veg.tapY = y
+        tapAge = age
     }
 
     private fun resetParticles() {
@@ -90,6 +123,13 @@ class RenderPipeline : Disposable {
 
     /** Draw the HUD block; off only in render tests of the free zone (REQ-06). */
     var drawHud = true
+
+    /** The user's choice: without the HUD its shadow over the plants goes too. */
+    var hudOn = true
+
+    /** Flowing lines or pixels; can change from one frame to the next. */
+    var plantStyle = PlantStyle.FLOWING
+    private var pixels = false
 
     /** Called on the worker thread when new vegetation is ready. */
     var onVegetationReady: () -> Unit
@@ -126,6 +166,7 @@ class RenderPipeline : Disposable {
             it.colorBufferTexture.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear)
         }
         glow.resize(outW, outH)
+        matrixReady = false
         hud.resize(outW, outH)
         veg.scaleOverride = pixelSize.toFloat()
         pcb.resize(artWidth, artHeight)
@@ -208,30 +249,52 @@ class RenderPipeline : Disposable {
         // The back of KETTEN's relief moves with the deeper layers (owner, 17-12-2026): Δ as a fraction of its range.
         hud.setTilt(deltaX / (0.06f * artWidth), deltaY / (0.03f * artHeight))
         val f = fbo ?: return
+        veg.uploadIfReady(artWidth, artHeight)
+        tileDx = deltaX
+        tileDy = deltaY
+        tileLeds = leds
+        for (i in veg.rowLight.indices) veg.rowLight[i] = lights.avenue(i)
+        sky.on = lights.avenue(-1)
+        val t = tapAge / TAP_SECONDS
+        veg.tapRadius = if (tapAge < 0f) -1f else outHeight * 0.75f * (1f - (1f - t) * (1f - t))
+        veg.tapGain = if (tapAge < 0f) 0f else 1f - t
+        pixels = plantStyle == PlantStyle.PIXEL
+        if (pixels) {
+            // Its texture exists only for those who use this style.
+            if (!matrixReady) { matrix.resize(outWidth, outHeight); matrixReady = true }
+            matrix.tapX = veg.tapX; matrix.tapY = veg.tapY; matrix.tapRadius = veg.tapRadius; matrix.tapGain = veg.tapGain
+            matrix.render(drawTile)
+        }
         f.begin()
         Gdx.gl.glClearColor(0f, 0f, 0f, 1f)
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT)
-        veg.uploadIfReady(artWidth, artHeight)
-        val light = ledLightPoints(deltaX, deltaY)
-        val r = ledLightRadius
+        // The energy pulse runs over the board into the trees; it stands with the LEDs and the wind.
+        pcb.scale = pixelSize.toFloat()
+        pcb.pulse = Avenue.pulse(veg.energyTime)
+        pcb.pulseGain = if (leds && windOn) PULSE_BOARD * (if (charging) 1.5f else 1f) * lights.climb[LedLights.AVENUE] else 0f
+        sky.draw(outWidth, outHeight, DepthModel.displacement(DepthModel.BOARD_FAR, deltaX) * pixelSize, DepthModel.displacement(DepthModel.BOARD_FAR, deltaY) * pixelSize, daylight, growth,
+            hud.shadowRects, if (hudOn) hud.shadowCount else 0)
         pcb.drawBoard(deltaX, deltaY, leds)
-        for (i in 0 until DepthModel.MIDDLE) drawLayer(i, deltaX, deltaY, light, r, leds)
+        for (i in 0 until DepthModel.MIDDLE) plants(i)
         pcb.drawBack(deltaX, deltaY)
-        drawLayer(DepthModel.MIDDLE, deltaX, deltaY, light, r, leds)
+        plants(DepthModel.MIDDLE)
         pcb.drawFront(deltaX, deltaY, leds)
-        drawLayer(DepthModel.NEAR, deltaX, deltaY, light, r, leds)
-        if (particlesOn) particles.draw(artWidth, artHeight, veg.atlas)
+        plants(DepthModel.NEAR)
+        if (particlesOn) particles.draw(artWidth, artHeight)
         if (testPattern) pattern.draw(artWidth, artHeight)
-        if (drawHud) hud.draw()
+        if (drawHud && hudOn) hud.draw()
         f.end()
         glow.computeGlow(f.colorBufferTexture)
     }
 
-    private fun drawLayer(i: Int, deltaX: Float, deltaY: Float, light: FloatArray, r: Float, leds: Boolean) {
+    private fun plants(i: Int) = if (pixels) matrix.composite(i) else drawLayer(i)
+
+    private fun drawLayer(i: Int, tiles: MatrixPass? = null, texel: Float = 1f, originX: Float = 0f, originY: Float = 0f) {
         veg.shadowRects = hud.shadowRects
-        veg.shadowCount = hud.shadowCount
+        veg.shadowCount = if (hudOn) hud.shadowCount else 0
         val s = DepthModel.LAYER_DEPTHS[i]
-        veg.draw(i, GrowthClock.layerVisible(growth, i), DepthModel.displacement(s, deltaX), DepthModel.displacement(s, deltaY), light, r, leds)
+        veg.draw(i, GrowthClock.layerVisible(growth, i), DepthModel.displacement(s, tileDx), DepthModel.displacement(s, tileDy),
+            ledLightPoints(tileDx, tileDy), ledLightRadius, tileLeds, tiles, texel, originX, originY)
     }
 
     /** Output: colour and glow into whatever framebuffer is bound now (the screen or an export target). */
@@ -248,6 +311,8 @@ class RenderPipeline : Disposable {
         pcb.dispose()
         veg.dispose()
         particles.dispose()
+        sky.dispose()
+        matrix.dispose()
     }
 
     private companion object {
@@ -255,5 +320,11 @@ class RenderPipeline : Disposable {
 
         /** R = 0.14 · artW (SDD §6.2). */
         const val LED_LIGHT_RADIUS = 0.14f
+
+
+        /** How much faster the energy runs on the charger, and how long a tap rings. */
+        const val CHARGE_SPEED = 2.6f
+        const val TAP_SECONDS = 2.4f
+        const val PULSE_BOARD = 1.0f
     }
 }

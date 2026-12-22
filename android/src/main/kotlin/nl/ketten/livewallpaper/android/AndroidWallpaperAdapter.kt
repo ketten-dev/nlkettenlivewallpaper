@@ -17,6 +17,6 @@ class AndroidWallpaperAdapter(private val app: KettenWallpaperApp) : Application
     }
 
     override fun iconDropped(x: Int, y: Int) {
-        // Tapping the wallpaper does nothing (SDD §1.3).
+        // Dropping an icon does nothing; taps arrive through KettenEngine.
     }
 }

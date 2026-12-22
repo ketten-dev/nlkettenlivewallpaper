@@ -16,7 +16,8 @@
     <string name="section_about">Over KETTEN</string>
     <string name="wind">Wind</string>
     <string name="particles">Seizoensdeeltjes</string>
-    <string name="leds">LED\'s op de printplaat</string>
+    <string name="touch_leds">Tik op de lampjes: aan of uit</string>
+    <string name="touch_ring">Lichtgolf bij aanraking</string>
     <string name="season">Seizoen</string>
     <string name="auto">Automatisch</string>
     <string name="spring">Lente</string>
@@ -29,6 +30,7 @@
     <string name="position_low">Laag</string>
     <string name="position_middle">Midden</string>
     <string name="position_high">Hoog</string>
+    <string name="hud_enabled">Logo en klok tonen</string>
     <string name="hud_on_lockscreen">Klok ook op het vergrendelscherm</string>
     <string name="contact_text">Contactregel onder de batterij</string>
     <string name="contact_hint">Optioneel, bijvoorbeeld een e-mailadres</string>
@@ -48,6 +50,9 @@
     <string name="gyro_unavailable">Gyro-perspectief: niet beschikbaar op dit toestel</string>
     <string name="gyro_warning">Gyro-perspectief houdt de bewegingssensor actief zolang je startscherm zichtbaar is. Dat kost extra batterij.</string>
     <string name="gyro_turn_on">Aanzetten</string>
+    <string name="plant_style">Stijl van de planten</string>
+    <string name="plant_style_flowing">Vloeiende lijnen</string>
+    <string name="plant_style_pixel">Pixels</string>
     <string name="biome">Landschap</string>
     <string name="biome_low">Varens en ondergroei</string>
     <string name="biome_deciduous">Loofbos</string>

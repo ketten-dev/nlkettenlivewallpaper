@@ -28,7 +28,7 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            events?.batteryChanged(batteryPercent(intent))
+            events?.batteryChanged(batteryPercent(intent), plugged(intent))
         }
     }
 
@@ -49,6 +49,8 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
     }
 
     override fun settings(): WallpaperSettings = Settings.read(context)
+
+    override fun saveLedsOut(out: Int) = Settings.edit(context) { putInt(Settings.LEDS_OUT, out) }
 
     override fun keyguardLocked(): Boolean =
         (context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
@@ -99,6 +101,13 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         }
     }
 
+    /** A tap on an empty spot of the home screen; from the engine, main thread. */
+    fun tapped(x: Int, y: Int) {
+        if (visible) events?.tapped(x, y)
+    }
+
+    private fun plugged(intent: Intent) = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0
+
     /** Called by the service whenever the combined visibility of its engines changes. */
     fun setVisible(visible: Boolean) {
         if (visible == this.visible) return
@@ -120,7 +129,7 @@ class AndroidPlatformBridge(private val context: Context) : PlatformBridge {
         if (registered) return
         // ACTION_BATTERY_CHANGED is sticky: registering returns the current value at once.
         val sticky = register(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        e.batteryChanged(if (sticky != null) batteryPercent(sticky) else -1)
+        e.batteryChanged(if (sticky != null) batteryPercent(sticky) else -1, sticky != null && plugged(sticky))
         register(timeReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)

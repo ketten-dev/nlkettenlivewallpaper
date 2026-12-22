@@ -3,6 +3,7 @@ package nl.ketten.livewallpaper.lwjgl3
 import com.badlogic.gdx.utils.JsonReader
 import nl.ketten.livewallpaper.HudPosition
 import nl.ketten.livewallpaper.Biome
+import nl.ketten.livewallpaper.PlantStyle
 import nl.ketten.livewallpaper.Season
 import java.io.File
 import java.time.LocalDateTime
@@ -31,10 +32,20 @@ data class FrameSpec(
     val motionOf: String? = null,
     /** The two LEDs on the PCB. */
     val leds: Boolean = true,
+    /** Lamps tapped out, added up: 1 = left, 2 = right, 4 = the avenue. */
+    val ledsOut: Int = 0,
+    /** The light of left, right and avenue on its way, 0..1; null = settled. */
+    val climb: List<Float>? = null,
     /** Growth g; null = from [time] (SDD §6.1). */
     val growth: Float? = null,
     /** Leave the HUD out and check that the free zone is black (REQ-06). */
     val hudHidden: Boolean = false,
+    /** The setting `hud_enabled`: off = no HUD and no shadow of it either. */
+    val hudEnabled: Boolean = true,
+    /** Tap ring: x, y (fractions, 0 = bottom) and age in seconds; null = none. */
+    val tap: List<Float>? = null,
+    val charging: Boolean = false,
+    val plantStyle: PlantStyle = PlantStyle.FLOWING,
     /** Render tests: name of a frame this one must equal pixel for pixel (REQ-07). */
     val sameAs: String? = null,
     /** Render tests: frames of one group must show more vegetation in this order (REQ-05). */
@@ -155,7 +166,13 @@ data class FrameSpec(
                     horizonX = child.getFloat("horizonX", 0f),
                     horizonY = child.getFloat("horizonY", 0f),
                     leds = child.getBoolean("leds", true),
+                    ledsOut = child.getInt("ledsOut", 0),
+                    climb = child.get("climb")?.asFloatArray()?.toList(),
                     growth = if (child.has("growth")) child.getFloat("growth") else null,
+                    hudEnabled = child.getBoolean("hudEnabled", true),
+                    tap = child.get("tap")?.asFloatArray()?.toList(),
+                    charging = child.getBoolean("charging", false),
+                    plantStyle = PlantStyle.valueOf(child.getString("plantStyle", "FLOWING").uppercase()),
                     hudHidden = child.getBoolean("hudHidden", false),
                     season = if (child.has("season")) Season.valueOf(child.getString("season").uppercase()) else null,
                     biome = if (child.has("biome")) Biome.valueOf(child.getString("biome").uppercase()) else Biome.LOW_VEGETATION,

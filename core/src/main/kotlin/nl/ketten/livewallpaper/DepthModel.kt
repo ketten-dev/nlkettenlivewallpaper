@@ -15,13 +15,13 @@ import kotlin.math.floor
 object DepthModel {
     /** Neutral vanishing point as fractions of the screen (SDD §5.1). */
     const val VP_X = 0.5f
-    const val VP_Y = 0.20f
+    const val VP_Y = 0.30f
 
     /**
-     * Depth factors of the vegetation layers, back to front (SDD §5.2): three dark background layers (0 deepest,
-     * 1, 2 far), the middle layer 3 and the near layer 4.
+     * Depth factors of the vegetation layers, back to front (SDD §5.2): the four far rows of the [Avenue]
+     * (0 deepest), the middle layer 4 and the near layer 5. Each step is about 1.5×, so the depth reads evenly.
      */
-    val LAYER_DEPTHS = floatArrayOf(0.14f, 0.18f, 0.23f, 0.65f, 0.8f)
+    val LAYER_DEPTHS = floatArrayOf(0.12f, 0.17f, 0.25f, 0.38f, 0.65f, 0.8f)
 
     /**
      * Screen positions (fractions of the width) of the two main trunks of the near layer. The near layer stands at
@@ -30,8 +30,8 @@ object DepthModel {
     val HERO_FEET = floatArrayOf(0.13f, 0.87f)
 
     /** The middle and near layer; the PCB bodies and the LEDs are drawn between and before them. */
-    const val MIDDLE = 3
-    const val NEAR = 4
+    const val MIDDLE = 4
+    const val NEAR = 5
 
     /** The PCB runs from the bottom edge (s = 1) to its far edge (s = 0.10). */
     const val BOARD_NEAR = 1.0f

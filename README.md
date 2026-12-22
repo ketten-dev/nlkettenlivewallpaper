@@ -1,23 +1,23 @@
 # Ketten Pixel Live Wallpaper — Organic Hardware
 
-*A retro green pixel art live wallpaper for Android: a garden that grows out of a circuit board all day, in green monochrome on pure AMOLED black.*
+*A glowing green live wallpaper for Android: a garden that grows out of a circuit board all day, in green and amber light on pure AMOLED black.*
 
-Een live wallpaper voor Android in **groene monochrome pixel art**, met de look van een retro indie game. Uit een gloeiende printplaat groeit de hele dag een tuin, op diep AMOLED-zwart en scherp op de volledige resolutie van je scherm.
+Een live wallpaper voor Android in **gloeiend groen en amber**. Uit een printplaat groeit de hele dag een tuin, op diep AMOLED-zwart en scherp op de volledige resolutie van je scherm.
 
-> **Status:** versie 2 (`2.0.0`, `versionCode 10`) is een volledige herbouw in Kotlin + LibGDX. De vorige app (3D ASCII, v1.7.0) staat op tag [`v1.7.0`](https://github.com/ketten-dev/nlkettenlivewallpaper/releases/tag/v1.7.0).
+> **Status:** versie 2 (`2.1.0`, `versionCode 11`) is een volledige herbouw in Kotlin + LibGDX. De vorige app (3D ASCII, v1.7.0) staat op tag [`v1.7.0`](https://github.com/ketten-dev/nlkettenlivewallpaper/releases/tag/v1.7.0).
 
 ## Wat doet het?
 
 - **Een tuin die met de dag meegroeit.** Om 7:00 een kiem, om 22:00 een vol scherm, en 's nachts krimpt hij langzaam terug. Elke dag groeit er net iets anders.
-- **Vijf landschappen:** jungle, loofbos, dennenbos, varens en rododendrons, of paddenstoelen en mycelium.
+- **Vijf landschappen:** jungle, loofbos, dennenbos, varens en ondergroei, of paddenstoelen en mycelium, in vloeiende lijnen of in pixelstijl.
 - **Seizoenen:** sporen in de lente, vuurvliegjes in de zomer, vallende bladeren in de herfst, rijp in de winter.
-- **Live weer uit je omgeving (optioneel):** regen, sneeuw, mist en onweer in pixel art.
+- **Lampjes om mee te spelen:** tik op een led of op de lichtkoepel achterin en het licht loopt door de planten of dooft.
 - **Diepte:** de lagen en de printplaat verschuiven als je tussen startschermen swipet, en optioneel als je je telefoon kantelt.
 - **Klok, datum en batterij** in een strak pixel-lettertype.
 - **Zuinig:** zwarte pixels blijven uit op AMOLED, en de wallpaper staat stil als je scherm uit is of een app openstaat.
-- **Privé:** geen advertenties, geen trackers, geen account. Zie de [privacyverklaring](docs/PRIVACY_POLICY.md).
+- **Privé:** geen advertenties, geen trackers, geen account, geen locatie en geen internettoegang. Zie de [privacyverklaring](docs/PRIVACY_POLICY.md).
 
-Zes tinten groen, Bayer-dithering, een kleine solarpunk-wereld waarin natuur en elektronica samen groeien.
+Een kleine solarpunk-wereld waarin natuur en elektronica samen groeien.
 
 ## Documentatie
 

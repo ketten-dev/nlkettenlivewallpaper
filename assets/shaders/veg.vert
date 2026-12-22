@@ -26,6 +26,7 @@ uniform float u_windAmp;     // A_i in art px with the gust; 0 = no wind
 varying float v_intensity;
 varying float v_rim;
 varying vec2 v_local;        // art px along and across the object, across scaled with the thickening
+varying float v_half;        // half-width here, art px
 varying float v_across;      // −1 … 1 across the object
 varying vec2 v_uv;
 varying vec4 v_region;
@@ -38,12 +39,13 @@ void main() {
     float grow = clamp((u_v - born) / max(a_grow.y - born, 0.00001), 0.0, 1.0);
     float thick = mix(1.0, a_grow.x, grow);
     vec2 p = f > 0.0 ? mix(a_anchor, a_target, e) + a_offset * thick : a_anchor;
-    // Wind: Δx = round(sin(t·ω + φ + x·k) · A · windWeight²); the foot (weight 0) never moves (REQ-13).
-    p.x += floor(sin(u_windPhase + p.x * 0.006) * u_windAmp * a_wind * a_wind + 0.5);
+    // Wind: Δx = sin(t·ω + φ + x·k) · A · windWeight²; the foot (weight 0) never moves (REQ-13).
+    p.x += sin(u_windPhase + p.x * 0.006) * u_windAmp * a_wind * a_wind;
     v_intensity = a_intensity;
     v_emit = a_emit;
     v_rim = a_rim;
     v_local = vec2(a_local.x, a_local.y * a_local.z * thick);
+    v_half = a_local.z * thick;
     v_across = a_local.y;
     v_uv = a_uv;
     v_region = a_region;
