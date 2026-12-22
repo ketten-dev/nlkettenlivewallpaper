@@ -9,7 +9,7 @@ Beslissingen in dit bestand gaan voor `docs/KETTEN_SDD.md`.
 - **Signing:** de upload-sleutel van de vorige versie (alias `ketten-upload`), via `keystore.properties` (niet in git).
 - **Distributie:** Google Play, persoonlijk ontwikkelaarsaccount.
 - **Talen:** Engels (standaard) en Nederlands.
-- **Weer:** MET Norway, standaard live na toestemming (SDD §3.4); weigeren geeft handmatig weer.
+- **Weer:** vervallen op 22-12-2026 (was: MET Norway, live na toestemming, SDD §3.4).
 - **Website:** alleen in het blok "Over KETTEN" van het instellingenscherm (SDD §3.5), niet in de wallpaper.
 - **Git:** de agent werkt op `rewrite-libgdx`. De vorige versie staat op tag `v1.7.0` (en op `main` tot de merge).
 - **Store-teksten en privacyverklaring:** `docs/play-store/STORE_LISTING.md` en `docs/PRIVACY_POLICY.md`, beheerd door de eigenaar.
@@ -122,7 +122,7 @@ Beslissingen in dit bestand gaan voor `docs/KETTEN_SDD.md`.
 
 ## BioLight-laan (22-12-2026)
 
-- **Live weer geschrapt (eigenaar):** te veel gedoe met permissies. Storetekst, README en privacyverklaring moeten hierop nog worden aangepast.
+- **Live weer geschrapt (eigenaar):** te veel gedoe met permissies. Storetekst, README en privacyverklaring zijn hierop aangepast (22-12-2026).
 - **Nieuwe achtergrond (eigenaar: "niet in perspectief, inspiratieloos"):** de verre bomen waren schermhoog en lazen daarom als behang. Ze staan nu in vier rijen (`Avenue`, diepte 0.12 tot 0.38) langs een pad naar één verdwijnpunt, en hoogte, dikte en afstand schalen met de diepte. Het verdwijnpunt ligt op 0.30h, zodat de printplaat meer ruimte krijgt.
 - **Groei uit de PCB:** de vaste vorm is nog elke dag gelijk, maar groeit nu overdag uit de print: 's ochtends zaailingen, 's avonds volle bomen. `baseVertices` betekent dus "elke dag dezelfde vorm", niet meer "altijd zichtbaar".
 - **BioLights:** elke boom in de laan heeft een lampje aan de voet, gevoed door een spoor uit de hoofdbus. Elke 9 seconden loopt er een energiepuls door de sporen de bomen in (uit als leds of wind uit staan).
