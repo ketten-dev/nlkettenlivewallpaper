@@ -4,7 +4,7 @@
 
 Een live wallpaper voor Android in **groene monochrome pixel art**, met de look van een retro indie game. Uit een gloeiende printplaat groeit de hele dag een tuin, op diep AMOLED-zwart en scherp op de volledige resolutie van je scherm.
 
-> **Status:** versie 2 (`2.0.0`, `versionCode 10`) is een volledige herbouw in Kotlin + LibGDX. De vorige app (3D ASCII, v1.7.0) staat op tag [`v1.7.0`](https://github.com/ketten-dev/nlkettenlivewallpaper/releases/tag/v1.7.0).
+> **Status:** versie 2 (`2.1.0`, `versionCode 11`) is een volledige herbouw in Kotlin + LibGDX. De vorige app (3D ASCII, v1.7.0) staat op tag [`v1.7.0`](https://github.com/ketten-dev/nlkettenlivewallpaper/releases/tag/v1.7.0).
 
 ## Wat doet het?
 

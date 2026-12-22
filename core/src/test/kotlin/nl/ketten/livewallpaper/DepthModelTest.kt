@@ -52,7 +52,7 @@ class DepthModelTest {
 
     @Test fun boardGeometry() {
         assertEquals(0f, DepthModel.boardY(DepthModel.BOARD_NEAR, artH))          // front edge = bottom of the screen
-        assertEquals(0.18f * artH, DepthModel.boardY(DepthModel.BOARD_FAR, artH), 0.01f) // far edge ≈ 0.18h
+        assertEquals(0.9f * DepthModel.VP_Y * artH, DepthModel.boardY(DepthModel.BOARD_FAR, artH), 0.01f) // far edge just below the horizon
         // rows come closer together towards the horizon when they are evenly spaced in distance
         val ys = (0..5).map { DepthModel.boardY(1f / (1f + it), artH) }
         val gaps = ys.zipWithNext { a, b -> b - a }

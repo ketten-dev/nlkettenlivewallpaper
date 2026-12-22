@@ -53,9 +53,21 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
     var windTime = 0.0
     var windOn = false
 
+    /** Ring of light after a tap: centre and radius in screen px (radius −1 = none) and strength. */
+    var tapX = 0f
+    var tapY = 0f
+    var tapRadius = -1f
+    var tapGain = 0f
+
+    private var artW = 0f
+
+    /** Clock of the energy pulse: runs faster while the phone charges. */
+    var energyTime = 0.0
+
     /** Screen pixels per art pixel, set by the pipeline before the upload. */
     var scaleOverride = 1f
     private var scale = 1f
+    private var artH = 0
 
     @Volatile private var requested: VegetationParams? = null
     @Volatile private var finished: Pair<VegetationParams, VegetationGeometry?>? = null
@@ -64,6 +76,15 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
     /** Geometry on screen now, for the render checks. */
     var geometry: VegetationGeometry? = null
         private set
+
+    /** Brightness per LED (LedLights.level). */
+    var ledLevel = floatArrayOf(1f, 1f)
+
+    /** How far the light of each LED has climbed through the plants on its side (LedLights.climb). */
+    var climb = floatArrayOf(1f, 1f)
+
+    /** Light of the avenue rows (LedLights.avenue), 0..1 per layer. */
+    val rowLight = floatArrayOf(1f, 1f, 1f, 1f)
 
     /** Called on the worker thread when new vegetation is ready to upload. */
     var onReady: () -> Unit = {}
@@ -98,7 +119,8 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         val f = finished ?: return
         finished = null
         if (f.first != requested) return
-        projection.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
+        this.artH = artH
+        this.artW = artW.toFloat()
         viewK = minOf(artW.toFloat(), 0.5f * artH) / 540f
         // Screen pixels per art pixel: the scene FBO has the screen size.
         scale = scaleOverride
@@ -135,35 +157,58 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
      * Layer [layer] at visible growth [v], moved by [shiftX], [shiftY] whole art pixels. [leds]: the LED light
      * points in art px (x0, y0, x1, y1), [ledRadius] their reach, [ledsOn] whether they burn.
      */
-    fun draw(layer: Int, v: Float, shiftX: Float, shiftY: Float, leds: FloatArray, ledRadius: Float, ledsOn: Boolean) {
+    fun draw(layer: Int, v: Float, shiftX: Float, shiftY: Float, leds: FloatArray, ledRadius: Float, ledsOn: Boolean, matrix: MatrixPass? = null, texel: Float = 1f, originX: Float = 0f, originY: Float = 0f) {
         val list = meshes.getOrNull(layer) ?: return
         if (list.isEmpty()) return
-        Gdx.gl.glDisable(GL20.GL_BLEND)
+        // Only for the soft edges: a part covers what is behind it.
+        Gdx.gl.glEnable(GL20.GL_BLEND)
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
         atlas.bind(0)
         shader.bind()
         shader.setUniformi("u_atlas", 0)
+        // A tile of the matrix covers whole cells, so a little more than the screen.
+        if (matrix != null) projection.setToOrtho2D(0f, 0f, matrix.spanX(layer) / scale, matrix.spanY(layer) / scale)
+        else projection.setToOrtho2D(0f, 0f, artW, artH.toFloat())
         shader.setUniformMatrix("u_projTrans", projection)
+        shader.setUniformf("u_tile", originX, originY, texel)
+        shader.setUniformf("u_fine", if (matrix == null) 1f else 0f)
+        // The pixel style has its own ring, over its cells.
+        shader.setUniformf("u_tap", tapX, tapY, if (matrix == null) tapRadius else -1f)
+        shader.setUniformf("u_tapGain", tapGain)
         shader.setUniformf("u_v", v)
         shader.setUniformf("u_base", GrowthClock.LAYER_BASE[layer])
         shader.setUniformf("u_ledGain", LED_GAIN[layer])
-        shader.setUniformf("u_ambient", AMBIENT[layer] * daylight * seasonLight)
-        shader.setUniformf("u_emitLight", 0.75f + 0.25f * daylight)
+        // An avenue row without its lamps keeps a little of the ambient light.
+        val row = if (layer < DepthModel.MIDDLE) rowLight[layer] else 1f
+        shader.setUniformf("u_ambient", AMBIENT[layer] * daylight * seasonLight * (0.35f + 0.65f * row))
+        shader.setUniformf("u_emitLight", (0.75f + 0.25f * daylight) * (0.12f + 0.88f * row))
         val phase = (windTime * WIND_OMEGA[layer] + 1.3 * layer) % (2.0 * Math.PI)
         val gust = 0.7f + 0.3f * kotlin.math.sin((windTime * 0.31 + layer).toFloat())
         shader.setUniformf("u_windPhase", phase.toFloat())
         shader.setUniformf("u_windAmp", if (windOn) VegetationGenerator.WIND_BASE * VegetationGenerator.WIND_FACTOR[layer] * gust else 0f)
         shader.setUniformf("u_shift", shiftX, shiftY)
+        val s = DepthModel.LAYER_DEPTHS[layer]
+        val vpy = DepthModel.VP_Y * artH
+        shader.setUniformf("u_ground", vpy * (1f - s) + shiftY)
+        shader.setUniformf("u_treeH", (Avenue.TREE_HEIGHT * artH + vpy) * s)
+        shader.setUniformf("u_rowLed", if (layer >= DepthModel.MIDDLE) VINE_LIGHT * (0.6f + 0.4f * daylight) * seasonLight else if (ledsOn) ROW_LED * row else 0f)
+        shader.setUniformf("u_pulse", Avenue.pulse(energyTime) - Avenue.pulseAt(s))
+        shader.setUniformf("u_pulseGain", if (ledsOn && windOn) PULSE_PLANTS * row else 0f)
         shader.setUniformf("u_scale", scale)
         shader.setUniformf("u_sparkle", if (layer >= DepthModel.MIDDLE) 1f else 0f)
         shader.setUniformf("u_led0", leds[0], leds[1])
         shader.setUniformf("u_led1", leds[2], leds[3])
         shader.setUniformf("u_ledR", ledRadius * LED_REACH)
-        shader.setUniformf("u_ledOn", if (ledsOn) 1f else 0f)
+        shader.setUniformf("u_ledOn", if (ledsOn) ledLevel[0] else 0f, if (ledsOn) ledLevel[1] else 0f)
+        val front = ledsOn && layer >= DepthModel.MIDDLE
+        shader.setUniformf("u_climb", if (front) climb[0] else 1f, if (front) climb[1] else 1f, 1f / artW)
+        shader.setUniformf("u_artH", artH.toFloat())
         shader.setUniform4fv("u_shadow", shadowRects, 0, shadowRects.size)
         shader.setUniformf("u_shadowN", shadowCount.toFloat())
         shader.setUniformf("u_shadowFeather", SHADOW_FEATHER * viewK * scale)
         shader.setUniformf("u_shadowDim", SHADOW_DIM)
         for (m in list) m.render(shader, GL20.GL_TRIANGLES)
+        Gdx.gl.glDisable(GL20.GL_BLEND)
     }
 
     private fun disposeMeshes() {
@@ -178,16 +223,23 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         atlas.dispose()
     }
 
-    private companion object {
-        const val TAG = "KETTEN"
+    companion object {
+        private const val TAG = "KETTEN"
 
         /**
          * Light model (phase 5): share of the ambient light per layer, and how strongly the LEDs light it. The far
          * layers live on ambient light alone; the front ones get much of their light from the LEDs, so they go dark
          * when the LEDs are off.
          */
-        val AMBIENT = floatArrayOf(1f, 1f, 1f, 0.75f, 0.55f)
-        val LED_GAIN = floatArrayOf(0f, 0f, 0.15f, 0.7f, 1.1f)
+        val AMBIENT = floatArrayOf(0.6f, 0.6f, 0.6f, 0.6f, 0.7f, 0.5f)
+        val LED_GAIN = floatArrayOf(0.0f, 0.0f, 0.0f, 0.0f, 0.3f, 0.45f)
+
+        /** Light of the BioLight at the foot of every avenue tree, and of the energy pulse that rises through it. */
+        const val ROW_LED = 1.3f
+
+        /** Light the threads give the wood and leaves around them, all the way up. */
+        const val VINE_LIGHT = 0.6f
+        const val PULSE_PLANTS = 0.6f
 
         /** Shadow of the HUD: plants keep this share of their light behind the text; soft edge in art px at k = 1. */
         const val SHADOW_DIM = 0.14f
@@ -197,6 +249,6 @@ class VegetationRenderer(private val generator: VegetationGenerator = Vegetation
         const val LED_REACH = 1.6f
 
         /** Wind ω per layer (rad/s): slow in the depth, quicker up front. */
-        val WIND_OMEGA = doubleArrayOf(1.2, 1.3, 1.45, 1.75, 2.0)
+        val WIND_OMEGA = doubleArrayOf(1.1, 1.2, 1.3, 1.45, 1.75, 2.0)
     }
 }

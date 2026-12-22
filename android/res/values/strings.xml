@@ -17,7 +17,8 @@
     <string name="section_about">About KETTEN</string>
     <string name="wind">Wind</string>
     <string name="particles">Seasonal particles</string>
-    <string name="leds">LEDs on the board</string>
+    <string name="touch_leds">Tap the lights to switch them</string>
+    <string name="touch_ring">Wave of light when touched</string>
     <string name="season">Season</string>
     <string name="auto">Auto</string>
     <string name="spring">Spring</string>
@@ -30,6 +31,7 @@
     <string name="position_low">Low</string>
     <string name="position_middle">Middle</string>
     <string name="position_high">High</string>
+    <string name="hud_enabled">Show logo and clock</string>
     <string name="hud_on_lockscreen">Clock on the lock screen too</string>
     <string name="contact_text">Contact line under the battery</string>
     <string name="contact_hint">Optional, e.g. an email address</string>
@@ -49,6 +51,9 @@
     <string name="gyro_unavailable">Gyro perspective: not available on this device</string>
     <string name="gyro_warning">Gyro perspective keeps the motion sensor active while your home screen is visible. That costs extra battery.</string>
     <string name="gyro_turn_on">Turn on</string>
+    <string name="plant_style">Plant style</string>
+    <string name="plant_style_flowing">Flowing lines</string>
+    <string name="plant_style_pixel">Pixels</string>
     <string name="biome">Landscape</string>
     <string name="biome_low">Ferns and undergrowth</string>
     <string name="biome_deciduous">Deciduous forest</string>

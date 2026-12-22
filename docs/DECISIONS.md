@@ -119,3 +119,43 @@ Beslissingen in dit bestand gaan voor `docs/KETTEN_SDD.md`.
 - **Klokpositie in de goede volgorde:** de lijst toont nu Hoog, Midden, Laag, van boven naar beneden zoals op het scherm.
 - **Vier biomen (fase 7):** Loofbos, Dennenbos, Jungle en Microbiologie, als profielen van dezelfde generator (SDD §6.2). Een eerste versie om met de eigenaar te bespreken. De keuze staat onder Scène → Landschap, met de desktoptoets `B` en het spec-veld `"biome"`. De printplaat is voor alle biomen gelijk: het is de "grond" van het merk, en de SDD noemde alleen "per bioom volgt".
 - **Tests per bioom:** REQ-07 (zelfde invoer, zelfde beeld; elke dag dezelfde basis) en het mesh-contract lopen over alle biomen en seizoenen. De test "groeit overdag" telt nu de geometrie die erbij komt, omdat de basis van de diepste laag al tot de bovenrand reikt. De render-matrix heeft per bioom en formaat een neutraal frame, een gekanteld frame, de groei bij g 0, 0.5 en 1, en het HUD-vak, plus elk seizoen één keer. De groeiframes renderen zonder deeltjes: vuurvliegjes mogen nu tot bovenin zweven, maar REQ-02 meet de groei van de planten. Stand: alle checks slagen, behalve de oude paletregels REQ-01 en -03 (bekend, door de eigenaar losgelaten).
+
+## BioLight-laan (22-12-2026)
+
+- **Live weer geschrapt (eigenaar):** te veel gedoe met permissies. Storetekst, README en privacyverklaring moeten hierop nog worden aangepast.
+- **Nieuwe achtergrond (eigenaar: "niet in perspectief, inspiratieloos"):** de verre bomen waren schermhoog en lazen daarom als behang. Ze staan nu in vier rijen (`Avenue`, diepte 0.12 tot 0.38) langs een pad naar één verdwijnpunt, en hoogte, dikte en afstand schalen met de diepte. Het verdwijnpunt ligt op 0.30h, zodat de printplaat meer ruimte krijgt.
+- **Groei uit de PCB:** de vaste vorm is nog elke dag gelijk, maar groeit nu overdag uit de print: 's ochtends zaailingen, 's avonds volle bomen. `baseVertices` betekent dus "elke dag dezelfde vorm", niet meer "altijd zichtbaar".
+- **BioLights:** elke boom in de laan heeft een lampje aan de voet, gevoed door een spoor uit de hoofdbus. Elke 9 seconden loopt er een energiepuls door de sporen de bomen in (uit als leds of wind uit staan).
+- **Licht aan de horizon:** een koepel van ledpunten met nevel (`SkyRenderer`), die precies op 0 eindigt. `glow_final.frag` zet de zwakste gloed uit, zodat die pixels op AMOLED zwart blijven.
+- **HUD:** nieuwe instelling `hud_enabled`; standaardpositie is nu `MIDDLE`.
+- **Render-tests:** REQ-06 en REQ-11 slagen (de koepel krijgt dezelfde schaduw achter de HUD als de planten). REQ-02 (zwart boven de planten) en REQ-13 (print staat stil) passen niet meer bij de nevel en de energiepuls en moeten worden herzien, net als REQ-01 en -03.
+
+## Rankenstijl naar de referentieafbeelding (22-12-2026)
+- **Weergave:** alle planten gaan door `MatrixPass`: eerst klein getekend (2 texels per cel), daarna als tekens op een vast raster. Verre lagen hebben fijnere cellen.
+- **Vorm:** de voorste twee lagen van lage vegetatie, jungle en loofbos zijn verweven ranken met wortels over de print, varens, spiralen, knoppen en lichtdraden (`organicLayer`). Dennen en paddenstoelen hebben alleen de nieuwe weergave, niet de nieuwe vorm.
+- **Tikken** (vervangt SDD §1.3 "tikken doet niets"): een lichtring vanuit de plek van de tik, via `COMMAND_TAP`; geen permissie nodig.
+- **Opladen:** de energiepuls loopt 2,6× sneller zolang de telefoon aan de lader zit.
+- **Engine:** blijft LibGDX. De stijl zit in shaders en in de vormen, niet in de engine.
+- **Tests:** `seasonsChangeTheLeaves` telt nu alle onderdelen van de voorste lagen over 8 dagen; de oude telling zag alleen bladeren uit de atlas.
+
+## Planten op volle resolutie (22-12-2026)
+- Rien vond het raster toch te pixelig. `MatrixPass` is vervallen; de planten worden rechtstreeks op schermresolutie getekend met zachte randen (blending). De vormen blijven gelijk.
+- Bladnerven, bast en lichtkernen komen uit `veg.frag` (`kind`: 1 blad, 2 hout, −1 lichtpunt). Vallend herfstblad wordt ook door de shader getekend in plaats van uit de atlas.
+- De wind schuift niet meer in hele kunstpixels, dus beweegt vloeiend. De tikring zit nu in `veg.frag`.
+
+## Stijlkeuze, organische laan en nieuwe biomen (22-12-2026)
+- **Instelling `plant_style`:** `FLOWING` (standaard) of `PIXEL`. `MatrixPass` is terug, maar alleen voor de pixelstijl; de textuur ontstaat pas als die stijl aanstaat.
+- **Laanbomen:** een doorgaande scheut met zijtakken, overal gebogen hout, wortels en bladeren in kluwens.
+- **Dennenbos** (`spruceLayer`): sparren met hangende naaldtakken en dennenappels met amberkleurig licht. **Microbiologie** (`fungiLayer`, `mushroom`): lamellen die gloeien; je ziet de onderkant alleen van hoeden boven de horizon.
+- **Bladvorm per bioom:** eikenlobben in het loofbos, ingesneden blad en bloemen in de jungle.
+- **Wind:** `WIND_BASE` van 2 naar 3,2 kunstpixels.
+- De oude plantgenerator (`Vines` en hulpfuncties) is verwijderd; hij staat nog in git (7a153f1).
+- **Testversie apart (22-12-2026):** de debugbuild heet `nl.ketten.livewallpaper.test` ("Ketten TEST"), zodat hij naast de Play-versie kan staan. De release is ongewijzigd.
+
+## Lampjes aantikken en aanraking op het startscherm (22-12-2026)
+- **Aanraking:** niet elk startscherm stuurt `COMMAND_TAP` door (op de S25 Ultra kwam er niets aan), dus `KettenEngine` leest nu de aanrakingen zelf. Alleen korte tikken tellen. Het commando blijft als terugval.
+- **Leds** (`LedLights`): een tik rond een led zet het licht daar aan of uit; het klimt in 1,1 s langs de planten omhoog of zakt weer. De planten zelf reageren niet (keuze eigenaar). Het tikgebied loopt iets boven de led door, omdat het dock er vaak overheen ligt. De stand wordt bewaard (`leds_out`).
+- **App-iconen:** de wallpaper krijgt ook tikken op iconen. Verdwijnt hij binnen 1,2 s na een tik, dan gaat het licht terug naar hoe het was. Tikken op het instellingenvel tellen niet (`sheetTop`).
+- **Instellingen:** `touch_leds` en `touch_ring`, beide standaard aan. `leds_enabled` is vervallen; wie die uit had, begint met alle lampen uit.
+- **Laan:** een tik op de lichtkoepel schakelt laanlampjes, koepel en energiepuls. Aan loopt van dichtbij naar de koepel, uit andersom (1,5 s). Uit blijft een spoor van de koepel zichtbaar, zodat je hem terugvindt.
+- **Versie 2.1.0, `versionCode` 11:** de laan, de vijf nieuwe biomen, de stijlkeuze en de aantikbare lampen.

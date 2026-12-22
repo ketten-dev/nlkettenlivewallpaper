@@ -37,7 +37,13 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     // Overrides for the desktop preview and frame export. Settings take over on Android in phase 6.
     /** null = AUTO from the screen density (SDD §3.3). */
     var pixelSizeOverride: Int? = null
-    var hudPosition = HudPosition.LOW
+    var hudPosition = HudPosition.MIDDLE
+
+    /** Flowing lines or pixels (setting `plant_style`). */
+    var plantStyle = PlantStyle.FLOWING
+
+    /** Logo, clock, date and battery (setting `hud_enabled`). */
+    var hudEnabled = true
     /** null = live clock. */
     var fixedTime: LocalDateTime? = null
     var testPattern = false
@@ -54,8 +60,15 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
     var dayKey = 0
         private set
 
-    /** The two LEDs on the PCB (setting `leds_enabled`, SDD §3.3; the settings screen follows in phase 6). */
+    /** All lamps on the board; only the desktop and the render tests switch them off together. */
     var ledsOn = true
+
+    /** Which LEDs the user tapped out (bits as in [LedLights.out]). */
+    @Volatile var ledsOut = 0
+
+    /** What a touch does (settings `touch_ring`, `touch_leds`). */
+    @Volatile var touchRing = true
+    @Volatile var touchLeds = true
 
     /** Wind and season particles (settings `wind_enabled`, `particles_enabled`; SDD §3.3). */
     var windEnabled = true
@@ -104,7 +117,11 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         applied = s
         pixelSizeOverride = s.pixelSize
         hudPosition = s.hudPosition
-        ledsOn = s.ledsEnabled
+        hudEnabled = s.hudEnabled
+        plantStyle = s.plantStyle
+        ledsOut = s.ledsOut
+        touchRing = s.touchRing
+        touchLeds = s.touchLeds
         windEnabled = s.windEnabled
         particlesEnabled = s.particlesEnabled
         nightDim = s.nightDim
@@ -134,6 +151,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         screenWidth = Gdx.graphics.backBufferWidth
         screenHeight = Gdx.graphics.backBufferHeight
         applySettings(platform.settings().sanitized())
+        pipeline?.lights?.let { it.out = ledsOut; it.snap() }
         locked = platform.keyguardLocked()
         cutoutTopPx = platform.cutoutTopPx()
         configure(screenWidth, screenHeight)
@@ -163,10 +181,14 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         val p = pipeline ?: return
         p.windOn = windEnabled
         p.particlesOn = particlesEnabled
+        p.plantStyle = plantStyle
+        p.hudOn = hudEnabled
+        p.charging = charging
         // Animation (SDD §7): time runs only while frames are drawn, steps capped at 0.1 s.
         val now = System.nanoTime()
         val dt = if (lastFrameNanos == 0L) 0f else ((now - lastFrameNanos) / 1e9f).coerceIn(0f, 0.1f)
         lastFrameNanos = now
+        p.lights.out = ledsOut
         if (p.animated) p.step(dt)
         p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
         p.renderPalette()
@@ -205,7 +227,15 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
         p.awaitVegetation()
         p.windOn = windEnabled
         p.particlesOn = particlesEnabled
+        p.plantStyle = plantStyle
+        p.hudOn = hudEnabled
+        p.charging = charging
         animationTimeOverride?.let { p.windTime = it }
+        p.lights.out = ledsOut
+        p.lights.snap()
+        climbOverride?.let { c -> for (i in 0..2) { p.lights.climb[i] = c[i]; if (i < 2) p.lights.level[i] = minOf(1f, 5f * c[i]) } }
+        val t = tapOverride
+        if (t != null) p.tap(t[0] * width, t[1] * height, t[2]) else p.tap(0f, 0f, -1f)
         p.renderIntensity(deltaX(p), deltaY(p), ledsOn)
         lastVegetationTop = p.vegetationTop(deltaY(p))
         lastLedPoints = p.ledLightPoints(deltaX(p), deltaY(p)).copyOf()
@@ -244,11 +274,56 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
 
     // ---- WallpaperEvents: may arrive on any thread ----
 
-    override fun batteryChanged(percent: Int) {
-        if (percent == batteryPercent) return
+    /** On the charger: the energy runs faster through the board. */
+    @Volatile
+    private var charging = false
+
+    override fun batteryChanged(percent: Int, charging: Boolean) {
+        if (percent == batteryPercent && charging == this.charging) return
         batteryPercent = percent
+        this.charging = charging
         onGlThread { refreshTexts() }
     }
+
+    override fun tapped(x: Int, y: Int) {
+        if (!visible || !(touchRing || touchLeds)) return
+        onGlThread {
+            val p = pipeline ?: return@onGlThread
+            val sx = x.toFloat()
+            val sy = (screenHeight - y).toFloat()
+            if (touchLeds && ledsOn && !locked) toggleLed(p.ledAt(sx, sy, deltaX(p), deltaY(p)))
+            if (touchRing) p.tap(sx, sy)
+        }
+    }
+
+    @Volatile private var ledsBefore = 0
+    @Volatile private var ledToggleNanos = 0L
+
+    private fun toggleLed(i: Int) {
+        if (i < 0) return
+        val now = System.nanoTime()
+        if (now - ledToggleNanos > UNDO_NANOS) ledsBefore = ledsOut
+        ledToggleNanos = now
+        ledsOut = ledsOut xor (1 shl i)
+        platform.saveLedsOut(ledsOut)
+    }
+
+    /**
+     * The wallpaper also gets the touches meant for an icon above it. If it disappears right after a lamp was tapped,
+     * the tap opened an app (or switched the screen off), so the lamps go back to how they were.
+     */
+    private fun undoAccidentalToggle() {
+        if (ledToggleNanos == 0L || System.nanoTime() - ledToggleNanos > UNDO_NANOS) return
+        ledToggleNanos = 0L
+        ledsOut = ledsBefore
+        platform.saveLedsOut(ledsOut)
+    }
+
+    /** Frame export: the three lamps halfway their fade; null = settled. */
+    var climbOverride: List<Float>? = null
+
+    /** Frame export: a tap at x, y (fractions of the screen, 0 = bottom) that is so many seconds old; null = none. */
+    var tapOverride: FloatArray? = null
 
     override fun timeChanged() {
         val now = framesRendered
@@ -272,6 +347,7 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
                 refreshTexts()
             }
         } else {
+            undoAccidentalToggle()
             framesAtHide = framesRendered
             Gdx.app.log(TAG, "hidden; rendering stops")
         }
@@ -347,5 +423,6 @@ class KettenWallpaperApp(private val platform: PlatformBridge) : ApplicationAdap
 
     companion object {
         const val TAG = "KETTEN"
+        private const val UNDO_NANOS = 1_200_000_000L
     }
 }

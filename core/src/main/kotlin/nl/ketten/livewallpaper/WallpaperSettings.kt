@@ -7,6 +7,9 @@ import java.time.LocalTime
 /** The website, only in the settings screen; the wallpaper itself never shows a URL or opens a link (SDD §3.5). */
 const val WEBSITE_URL = "https://www.ketten.nl/?utm_source=wallpaper&utm_medium=android"
 
+/** How the plants are drawn: flowing lines at full resolution, or coarse cells like an LED matrix. */
+enum class PlantStyle { FLOWING, PIXEL }
+
 /**
  * The user's settings (SDD §3.3) as the wallpaper uses them. The platform reads and writes them
  * (Android: SharedPreferences `ketten_wallpaper_prefs`); core only resolves them.
@@ -15,11 +18,19 @@ const val WEBSITE_URL = "https://www.ketten.nl/?utm_source=wallpaper&utm_medium=
 data class WallpaperSettings(
     val windEnabled: Boolean = true,
     val particlesEnabled: Boolean = true,
-    val ledsEnabled: Boolean = true,
+    /** LEDs the user tapped out: bit 0 = left, bit 1 = right, bit 2 = the avenue. */
+    val ledsOut: Int = 0,
+    /** A touch sends a ring of light over the plants. */
+    val touchRing: Boolean = true,
+    /** A touch near an LED switches it on or off. */
+    val touchLeds: Boolean = true,
     val amberHangers: AmberHangers = AmberHangers.FEW,
     /** Landscape (SDD §6.2). */
     val biome: Biome = Biome.LOW_VEGETATION,
-    val hudPosition: HudPosition = HudPosition.LOW,
+    val plantStyle: PlantStyle = PlantStyle.FLOWING,
+    /** Logo, clock, date and battery; off = only the scene. */
+    val hudEnabled: Boolean = true,
+    val hudPosition: HudPosition = HudPosition.MIDDLE,
     /** Gyro perspective (SDD §3.1, REQ-14): opt-in, the sensor runs only while on and visible. */
     val gyroEnabled: Boolean = false,
     val hudOnLockscreen: Boolean = false,
@@ -43,6 +54,7 @@ data class WallpaperSettings(
 
     /** Values in their allowed ranges; what the platform reads passes through here. */
     fun sanitized() = copy(
+        ledsOut = ledsOut and 7,
         contactText = contactText.trim().take(CONTACT_MAX),
         pixelSize = pixelSize?.coerceIn(1, 4),
         maxFps = if (maxFps in FPS_CHOICES) maxFps else 20,

@@ -35,6 +35,7 @@ import nl.ketten.livewallpaper.AmberHangers
 import nl.ketten.livewallpaper.HudFormat
 import nl.ketten.livewallpaper.Biome
 import nl.ketten.livewallpaper.HudPosition
+import nl.ketten.livewallpaper.PlantStyle
 import nl.ketten.livewallpaper.R
 import nl.ketten.livewallpaper.Season
 import nl.ketten.livewallpaper.WEBSITE_URL
@@ -88,6 +89,7 @@ class SettingsActivity : Activity() {
         val root = FrameLayout(this)
         root.addView(sheet, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.BOTTOM))
         setContentView(root)
+        sheet.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (resumed) shareSheetTop() }
         root.setOnApplyWindowInsetsListener { _, insets ->
             root.post { sheet.setSpace(root.height - insets.systemWindowInsetTop - dp(8), insets.systemWindowInsetBottom) }
             insets
@@ -101,8 +103,25 @@ class SettingsActivity : Activity() {
         sheet.snapTo(if (wasActive) SettingsSheet.Stop.PEEK else SettingsSheet.Stop.FULL, animate = false)
     }
 
+    private var resumed = false
+
+    /** The wallpaper behind this window gets the same touches; it must ignore those on the sheet. */
+    private fun shareSheetTop() {
+        val at = IntArray(2)
+        sheet.getLocationOnScreen(at)
+        KettenLiveWallpaperService.sheetTop = at[1].toFloat()
+    }
+
+    override fun onPause() {
+        resumed = false
+        KettenLiveWallpaperService.sheetTop = Float.MAX_VALUE
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        resumed = true
+        shareSheetTop()
         updatePreviewRows(Settings.read(this))
         // Just set as wallpaper in the picker: show it.
         val active = wallpaperActive()
@@ -149,9 +168,17 @@ class SettingsActivity : Activity() {
                 Biome.MICRO_BIOLOGY -> R.string.biome_micro
             }) }
         ) { v -> Settings.edit(this) { putString(Settings.BIOME, v.name) } }
+        choice(
+            R.string.plant_style, PlantStyle.values().toList(), s.plantStyle,
+            { getString(when (it) { PlantStyle.FLOWING -> R.string.plant_style_flowing; PlantStyle.PIXEL -> R.string.plant_style_pixel }) }
+        ) { v -> Settings.edit(this) { putString(Settings.PLANT_STYLE, v.name) } }
         switch(R.string.wind, s.windEnabled) { v -> Settings.edit(this) { putBoolean(Settings.WIND, v) } }
         switch(R.string.particles, s.particlesEnabled) { v -> Settings.edit(this) { putBoolean(Settings.PARTICLES, v) } }
-        switch(R.string.leds, s.ledsEnabled) { v -> Settings.edit(this) { putBoolean(Settings.LEDS, v) } }
+        switch(R.string.touch_leds, s.touchLeds) { v ->
+            // Off: all burn, otherwise a lamp that was tapped out could not be lit again.
+            Settings.edit(this) { putBoolean(Settings.TOUCH_LEDS, v); if (!v) putInt(Settings.LEDS_OUT, 0) }
+        }
+        switch(R.string.touch_ring, s.touchRing) { v -> Settings.edit(this) { putBoolean(Settings.TOUCH_RING, v) } }
         choice(
             R.string.amber_title, AmberHangers.values().toList(), s.amberHangers,
             { getString(when (it) { AmberHangers.OFF -> R.string.amber_off; AmberHangers.FEW -> R.string.amber_few; AmberHangers.MANY -> R.string.amber_many }) }
@@ -164,6 +191,7 @@ class SettingsActivity : Activity() {
 
         // Clock
         header(R.string.section_clock)
+        switch(R.string.hud_enabled, s.hudEnabled) { v -> Settings.edit(this) { putBoolean(Settings.HUD_ENABLED, v) } }
         choice(
             // Top to bottom as on the screen (owner, 18-12-2026).
             R.string.hud_position, listOf(HudPosition.HIGH, HudPosition.MIDDLE, HudPosition.LOW), s.hudPosition,

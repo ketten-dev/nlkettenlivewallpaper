@@ -33,13 +33,18 @@ class FrameExporter(
             app.hudPosition = spec.hud
             app.fixedTime = spec.time
             app.testPattern = spec.pattern
-            app.batteryChanged(spec.battery)
+            app.batteryChanged(spec.battery, spec.charging)
+            app.tapOverride = spec.tap?.toFloatArray()
             app.homeOffsetChanged(spec.swipe)
             app.horizonX = spec.horizonX
             app.horizonY = spec.horizonY
             app.ledsOn = spec.leds
+            app.ledsOut = spec.ledsOut
+            app.climbOverride = spec.climb
             app.growthOverride = spec.growth
             app.hudHidden = spec.hudHidden
+            app.hudEnabled = spec.hudEnabled
+            app.plantStyle = spec.plantStyle
             app.seasonOverride = spec.season
             app.biome = spec.biome
             app.windEnabled = spec.wind

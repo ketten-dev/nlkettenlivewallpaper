@@ -3,7 +3,6 @@ package nl.ketten.livewallpaper
 import com.badlogic.gdx.Gdx
 import com.badlogic.gdx.graphics.GL20
 import com.badlogic.gdx.graphics.Mesh
-import com.badlogic.gdx.graphics.Texture
 import com.badlogic.gdx.graphics.VertexAttribute
 import com.badlogic.gdx.graphics.VertexAttributes
 import com.badlogic.gdx.graphics.glutils.ShaderProgram
@@ -30,15 +29,10 @@ class ParticleRenderer(val system: ParticleSystem = ParticleSystem()) : Disposab
     }
     private val projection = Matrix4()
 
-    /** The leaf sprites of the atlas in normalized coordinates (x, y, w, h each), for falling leaves. */
-    private val leaves = FloatArray(16).also { a ->
-        VegAtlas.LEAVES.take(4).forEachIndexed { i, s ->
-            a[4 * i] = s.x.toFloat() / VegAtlas.WIDTH; a[4 * i + 1] = s.y.toFloat() / VegAtlas.HEIGHT
-            a[4 * i + 2] = s.w.toFloat() / VegAtlas.WIDTH; a[4 * i + 3] = s.h.toFloat() / VegAtlas.HEIGHT
-        }
-    }
+    /** Falling leaves are drawn by the shader in −1 … 1: the same region (x, y, w, h) for all four kinds. */
+    private val leaves = FloatArray(16) { if (it % 4 < 2) -1f else 2f }
 
-    fun draw(artW: Int, artH: Int, atlas: Texture) {
+    fun draw(artW: Int, artH: Int) {
         if (!system.active) return
         val n = system.fill(vertices, leaves)
         if (n == 0) return
@@ -46,10 +40,8 @@ class ParticleRenderer(val system: ParticleSystem = ParticleSystem()) : Disposab
         projection.setToOrtho2D(0f, 0f, artW.toFloat(), artH.toFloat())
         Gdx.gl.glEnable(GL20.GL_BLEND)
         Gdx.gl.glBlendFunc(GL20.GL_ONE, GL20.GL_ONE)
-        atlas.bind(0)
         shader.bind()
         shader.setUniformMatrix("u_projTrans", projection)
-        shader.setUniformi("u_atlas", 0)
         mesh.render(shader, GL20.GL_TRIANGLES, 0, n * 6)
         Gdx.gl.glDisable(GL20.GL_BLEND)
     }

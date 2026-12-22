@@ -13,9 +13,9 @@ import java.time.LocalDateTime
  */
 object GrowthClock {
     /** Per layer (back to front, see DepthModel): start and end of its growth in g, and its permanent base b_i. */
-    val LAYER_START = floatArrayOf(0.00f, 0.05f, 0.10f, 0.25f, 0.55f)
-    val LAYER_END = floatArrayOf(0.40f, 0.45f, 0.50f, 0.70f, 1.00f)
-    val LAYER_BASE = floatArrayOf(0.30f, 0.30f, 0.30f, 0.15f, 0.05f)
+    val LAYER_START = floatArrayOf(0.00f, 0.00f, 0.00f, 0.00f, 0.04f, 0.10f)
+    val LAYER_END = floatArrayOf(0.60f, 0.65f, 0.72f, 0.80f, 0.90f, 1.00f)
+    val LAYER_BASE = floatArrayOf(0.10f, 0.10f, 0.10f, 0.10f, 0.08f, 0.05f)
 
     private const val GROW_START = 420f // 07:00
     private const val GROW_END = 1320f // 22:00

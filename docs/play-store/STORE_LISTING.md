@@ -63,6 +63,16 @@ No ads, no trackers, no account. Live weather only uses your approximate locatio
 Made by Ketten, organic hardware. More at ketten.nl
 ```
 
+### Release notes v2.1.0 (max 500)
+```text
+The garden comes alive:
+• Tap the lights! Switch the two LEDs and the avenue on or off and watch the light run through the plants
+• All five landscapes redrawn: intertwined vines, spruces, jungle leaves and glowing mushrooms
+• A new avenue of trees with a dome of light in the distance
+• Choose flowing lines or pixels
+• New: hide the logo and clock, wave of light when touched
+```
+
 ### Release notes v2.0.0 (max 500)
 ```text
 Completely rebuilt. The garden is now green pixel art that grows all day:
@@ -111,6 +121,16 @@ PRIVACY
 Geen advertenties, geen trackers, geen account. Live weer gebruikt alleen je globale locatie (op stadsniveau), en alleen als je dat toestaat. Liever niet? Kies het weer dan zelf.
 
 Gemaakt door Ketten, organic hardware. Meer op ketten.nl
+```
+
+### Release notes v2.1.0 (max 500)
+```text
+De tuin komt tot leven:
+• Tik op de lampjes! Zet de twee leds en de laan aan of uit en zie het licht door de planten lopen
+• Alle vijf landschappen opnieuw getekend: verstrengelde ranken, sparren, junglebladeren en gloeiende paddenstoelen
+• Een nieuwe bomenlaan met een lichtkoepel in de verte
+• Kies vloeiende lijnen of pixels
+• Nieuw: logo en klok verbergen, lichtgolf bij aanraking
 ```
 
 ### Release notes v2.0.0 (max 500)

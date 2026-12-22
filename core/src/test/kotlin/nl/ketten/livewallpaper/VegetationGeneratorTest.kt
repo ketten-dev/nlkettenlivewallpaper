@@ -82,16 +82,10 @@ class VegetationGeneratorTest {
     /** SDD §6.4: winter is barer than summer, autumn in between; every season keeps the contract. */
     @Test
     fun seasonsChangeTheLeaves() {
-        // Drawn vertices of the front layers: trunk tiles are the same in every season, the leaves are not.
-        fun parts(s: Season): Int {
-            val g = VegetationGenerator().generate(params(540, 1200, season = s))
-            var n = 0
-            for (li in DepthModel.MIDDLE..DepthModel.NEAR) {
-                val v = all(g.layers[li])
-                var i = 0
-                while (i < v.size) { if (v[i + 20] > 0f) n++; i += VegetationGenerator.FLOATS_PER_VERTEX }
-            }
-            return n
+        // The vines are the same in every season, what grows on them is not. Several days, since each day is drawn anew.
+        fun parts(s: Season): Int = (1..8).sumOf { day ->
+            val g = VegetationGenerator().generate(params(540, 1200, day = 20260600 + day, season = s))
+            (DepthModel.MIDDLE..DepthModel.NEAR).sumOf { g.layers[it].vertexCount }
         }
         val summer = parts(Season.SUMMER)
         val autumn = parts(Season.AUTUMN)
@@ -102,7 +96,7 @@ class VegetationGeneratorTest {
     private fun meshContract(season: Season, biome: Biome) {
         val p = params(540, 1200, season = season, biome = biome)
         val g = VegetationGenerator().generate(p)
-        val ranges = arrayOf(0.1f..0.19f, 0.15f..0.35f, 0.2f..0.45f, 0.35f..0.95f, 0.45f..1f)
+        val ranges = arrayOf(0.1f..0.19f, 0.15f..0.3f, 0.2f..0.4f, 0.28f..0.5f, 0.35f..0.95f, 0.45f..1f)
         for (li in DepthModel.LAYER_DEPTHS.indices) {
             val l = g.layers[li]
             assertTrue(l.vertexCount > 1000, "layer $li too empty: ${l.vertexCount}")
@@ -119,14 +113,14 @@ class VegetationGeneratorTest {
                 val t0 = v[i + 6]
                 val t1 = v[i + 7]
                 assertTrue(t0 in 0f..1f && t1 in 0f..1f && t0 <= t1, "layer $li: birth window $t0..$t1")
-                if (vi < l.baseVertices) assertTrue(t1 <= b, "layer $li: base part born at $t1 > $b")
-                else assertTrue(t1 > b || t0 > 0f || t1 == 0f, "layer $li: day part")
+                // The fixed shape is born during the day too: it climbs out of the board (Avenue, 22-12-2026).
+                if (vi >= l.baseVertices) assertTrue(t1 > b || t0 > 0f || t1 == 0f, "layer $li: day part")
                 val inten = v[i + 8]
                 // Negative: amber accents of 1/3..1 (shaders/veg.frag).
                 // Drawn parts (atlas region w > 0) carry a gain on their texels instead of an intensity.
                 if (v[i + 20] > 0f) assertTrue(kotlin.math.abs(inten) in 0.3f..1.6f, "layer $li: drawn gain $inten")
                 else if (inten < 0f) assertTrue(-inten in 0.3f..1f, "layer $li: amber ${-inten}")
-                else assertTrue(inten in ranges[li], "layer $li: intensity $inten")
+                else assertTrue(inten in ranges[li] || v[i + 22] == 1f || (li < DepthModel.MIDDLE && inten >= 0.9f), "layer $li: intensity $inten")
                 assertTrue(v[i + 9] in 0f..1f)
                 assertTrue(v[i + 10] >= 1f && v[i + 10] < 60f, "layer $li: thickening ${v[i + 10]}")
                 assertTrue(v[i + 12] in 0f..1f)
@@ -148,7 +142,7 @@ class VegetationGeneratorTest {
         var i = 0
         while (i < v.size) { if (v[i + 10] >= 1.5f) thick++; i += f }
         assertTrue(thick > 20, "no trunk thickening: $thick vertices")
-        // Nothing of layer 3 inside the LED windows.
+        // Nothing of the near layer inside the LED windows.
         i = 0
         while (i < v.size) {
             val x = v[i + 2] + v[i + 4] * v[i + 10]
