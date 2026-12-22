@@ -7,9 +7,20 @@ buildscript {
 }
 apply plugin: 'com.android.application'
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.isFile()) {
+  keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def hasReleaseKeystore = keystorePropertiesFile.isFile() &&
+  keystoreProperties.getProperty("storeFile")?.trim() &&
+  keystoreProperties.getProperty("storePassword")?.trim() &&
+  keystoreProperties.getProperty("keyAlias")?.trim() &&
+  keystoreProperties.getProperty("keyPassword")?.trim()
+
 android {
   namespace = "nl.ketten.livewallpaper"
-  compileSdk 36
+  compileSdk 37
   sourceSets {
     main {
       manifest.srcFile 'AndroidManifest.xml'
@@ -32,9 +43,19 @@ android {
   defaultConfig {
     applicationId 'nl.ketten.livewallpaper'
     minSdkVersion 26
-    targetSdkVersion 36
+    targetSdkVersion 37
     versionCode 10
     versionName "2.0.0"
+  }
+  signingConfigs {
+    if (hasReleaseKeystore) {
+      release {
+        storeFile rootProject.file(keystoreProperties.getProperty("storeFile"))
+        storePassword keystoreProperties.getProperty("storePassword")
+        keyAlias keystoreProperties.getProperty("keyAlias")
+        keyPassword keystoreProperties.getProperty("keyPassword")
+      }
+    }
   }
   compileOptions {
     sourceCompatibility "8"
@@ -43,6 +64,9 @@ android {
   }
   buildTypes {
     release {
+      if (hasReleaseKeystore) {
+        signingConfig signingConfigs.release
+      }
       minifyEnabled true
       proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), 'proguard-rules.pro'
     }
