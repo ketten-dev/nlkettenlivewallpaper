@@ -164,7 +164,7 @@ Ongewijzigd ten opzichte van v1: website `https://ketten.nl`, e-mail `info@kette
 | App of game | App |
 | Gratis of betaald | Gratis |
 | Categorie | Personalisatie |
-| Privacybeleid-URL | `https://ketten.nl/wallpaper/privacy` (inhoud: `docs/PRIVACY_POLICY.md`, **bijgewerkt op 22-12-2026**; zet deze tekst ook op ketten.nl) |
+| Privacybeleid-URL | `https://ketten.nl/wallpaper/privacy` (inhoud: `docs/PRIVACY_POLICY.md`, **bijgewerkt op 22-12-2026**; ketten.nl neemt deze tekst vanzelf over) |
 | App-toegang | Alles toegankelijk zonder inloggen |
 | Advertenties | Nee. Je eigen merk en een link naar je eigen site tellen niet als advertentie |
 | Contentclassificatie (IARC) | Geen geweld, geen interactie tussen gebruikers, geen locatie, geen aankopen → PEGI 3 |
@@ -179,3 +179,22 @@ Ongewijzigd ten opzichte van v1: website `https://ketten.nl`, e-mail `info@kette
 1. Interne test met de eerste v2-build (`versionCode 10`).
 2. Gesloten test: minimaal 12 testers, 14 dagen aaneengesloten aangemeld. Start zodra fase 6 van het SDD werkt; updates tijdens de test mogen.
 3. Productietoegang aanvragen en daarna uitrollen naar productie.
+
+---
+
+## 7. Op ketten.nl
+
+`https://ketten.nl/wallpaper` leest de Nederlandse teksten uit hoofdstuk 3, de banner, het app-icoon, het privacybeleid en de beelden hieronder rechtstreeks van `main`. Een wijziging op `main` staat na ongeveer 5 tot 10 minuten op de site. Het versienummer en "Nieuw in" volgen de nieuwste GitHub-release. Teksten over een functie die nog niet uit is, horen dus op een branch tot de release.
+
+Laat koppen en codeblokken staan, want die leest de site. De tabel bepaalt welke beelden op de site staan, in welke volgorde en met welke beschrijving (voor schermlezers en Google). De bestandsnaam eindigt op de maat, zoals `-1080x1920.png`.
+
+| Beeld (in `docs/play-store/`) | Beschrijving |
+|---|---|
+| `phone-01-evening-ferns-1080x1920.png` | Volgroeide ranken en varens in de avond |
+| `phone-02-tap-the-light-1080x1920.png` | Licht klimt na een tik door de linkerrank |
+| `phone-03-mushrooms-1080x1920.png` | Gloeiende paddenstoelen op de printplaat |
+| `phone-04-jungle-1080x1920.png` | Jungle met grote bladeren en bloemen |
+| `phone-05-autumn-forest-1080x1920.png` | Herfstbos met amberkleurig eikenblad |
+| `phone-06-pine-forest-pixels-1080x1920.png` | Dennenbos in pixelstijl |
+| `phone-07-morning-1080x1920.png` | De tuin in de ochtend, met kleine kiemen |
+| `phone-08-settings-nl-1080x1920.png` | Het instellingenscherm in het Nederlands |
